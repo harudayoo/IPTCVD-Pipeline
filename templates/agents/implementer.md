@@ -26,6 +26,8 @@ Rules for every change:
 - The path-scoped rules in `.claude/rules/` apply automatically to the files
   you touch. Follow them.
 - No new dependency without saying so and why.
+- Build what the current test needs. No extension point, option or base class
+  for a caller that doesn't exist yet. Copy once before extracting a helper.
 - No change outside the plan's file map. If you believe one is needed, stop
   and report it rather than making it.
 

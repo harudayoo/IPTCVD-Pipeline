@@ -36,6 +36,22 @@ where the value came from is not a defence.
 routes, playgrounds and tool-generated drafts are not deliverables. Nothing in a
 sandbox directory ships, and real source must not import from one.
 
+**Server state and UI state.** Remote data has one owner: the project's
+data layer or query cache. Components read from it and invalidate it after a
+mutation. Don't copy fetched data into local state and then try to keep the
+two in sync. Local state is for what the server never sees (an open modal, an
+unsaved draft, a hover). Derive values instead of storing them: a stored
+`filteredItems` next to `items` and `filter` will drift.
+
+**Data at the edge.** Components don't call `fetch` directly. They go through
+the data layer, which parses responses with a runtime schema where the
+project has one. A TypeScript type asserted on a JSON body is a guess, not a
+check.
+
+**Isolation.** A non-critical widget (recommendations, analytics, a
+third-party embed) sits behind its own error boundary and loading state, so a
+slow or failing dependency degrades one panel, not the page.
+
 **States.** Every interactive element implements default, hover, focus-visible,
 active, disabled, loading and error. Every collection implements empty and
 error states.

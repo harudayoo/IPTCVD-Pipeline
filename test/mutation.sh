@@ -236,8 +236,8 @@ mutate rule-loads-everywhere qa.sh \
 
 mutate readme-count-drift qa.sh \
   README.md \
-  '| **Pro** | 7 | 7 | 5 |' \
-  '| **Pro** | 9 | 7 | 5 |' \
+  '| **Pro** | 7 | 7 | 7 |' \
+  '| **Pro** | 9 | 7 | 7 |' \
   'the README advertises a tier size the manifest contradicts'
 
 # Shipped: bash-gate was added because Edit|Write is not the only way to write a
