@@ -254,7 +254,10 @@ d="$W/nojq"; mk "$d" node
 # collapse inside the installer.
 sandbox_ok() {
   PATH="$1" "$BASH" -c 'command -v jq' >/dev/null 2>&1 && return 1
-  PATH="$1" "$BASH" -c 'git --version && date && dirname /a/b && sed --version && awk --version' \
+  # rm/mkdir/cp are on the list because the installer runs them, and a wrapper
+  # that execs "the next one on PATH" resolves fine and still cannot start.
+  PATH="$1" "$BASH" -c 'git --version && date && dirname /a/b && sed --version && awk --version \
+    && mkdir "$1" && cp "$0" "$1/" && rm -r "$1"' "$BASH" "$W/sandbox-probe.$$" \
     >/dev/null 2>&1
 }
 

@@ -60,6 +60,9 @@ because both are cheap now and expensive later:
 - **Reuse.** If the plan creates a file under a shared surface (components,
   pages, services), state what already exists and why it does not cover this.
   Ask the codebase before writing a fifth near-duplicate of something.
+  Reuse means shared *policy*, not shared shape. Two things that merely look
+  alike are not a reason to extract a helper; see
+  `.claude/rules/architecture.md`.
 - **Dependencies.** If the plan adds a package, state what already-present
   capability you checked first. A dependency carries transitive packages, a CVE
   surface, a licence and an upgrade obligation — it is the most expensive kind

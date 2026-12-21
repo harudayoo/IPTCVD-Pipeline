@@ -190,7 +190,7 @@ case "$CMD" in
         echo "  -- this command did not." >&2
         exit 1
       fi
-      if ! printf '%s' "$RCOUT" | grep -qE "$STUDIO_ASSERTION_PATTERN"; then
+      if ! grep -qE "$STUDIO_ASSERTION_PATTERN" <<<"$RCOUT"; then
         echo "refusing: --red-cmd exited $RCRC, but nothing in its output reads as a" >&2
         echo "  test failure (no FAIL/ERROR/assert-style line). A crash or a syntax" >&2
         echo "  error in the command is not evidence the test you meant to write" >&2

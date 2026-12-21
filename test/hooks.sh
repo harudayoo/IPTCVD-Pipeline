@@ -578,6 +578,22 @@ b "git status"          "git status"                                          0
 b "git stash push"      "git stash"                                           0
 b "gate.sh itself"      "bash .claude/scripts/gate.sh show"                   0
 
+head_ "12c2. a large input reaches the same verdict as a small one"
+# Under pipefail, `printf "$x" | grep -q` is a race: grep exits at its first
+# match, printf takes SIGPIPE on the rest, and the pipeline reports failure --
+# "found" read as "not found". Past the pipe buffer it lost every time, so the
+# unparseable-payload backstop, the one check meant to fail closed, let a
+# write into a guarded root through. 30,000 trailing lines is well past it.
+set_gate '{"phase":"idle"}'
+BIG_TAIL=$(yes 'echo hi' | head -n 30000)
+printf '{"tool_input":{"command":"echo x > src/services/dues.ts\n%s' "$BIG_TAIL" \
+  | bash .claude/hooks/bash-gate.sh >/dev/null 2>&1
+RC=$?
+[ "$RC" = 2 ] && pass "an unparseable payload naming a source root is refused, however long" \
+              || fail "an unparseable payload naming a source root is refused, however long" "exit 2" "exit $RC"
+b "an indirect write followed by 30k lines" "T=src/services/dues.ts; echo x > \$T
+$BIG_TAIL" 2
+
 head_ "12d. filter-output never approves a compound command"
 # Compounds from BOTH sides: a dangerous command can lead or trail the exact
 # prefix this hook matches, and the anchored prefix match alone only rules
@@ -900,6 +916,21 @@ RC=$?
 [ "$RC" = 0 ] && pass "advance verify succeeds once the red command passes" \
               || fail "advance verify succeeds once the red command passes" "exit 0" "exit $RC"
 g "the test file is no longer frozen once phase is verify" "src/services/dues.test.ts" 0
+
+# A real suite prints far more than the pipe buffer after its first failure
+# line. The assertion check must still find it (the same pipefail race as 12c2,
+# failing closed here: a genuine red run was refused as "no assertion").
+bash .claude/scripts/gate.sh idle >/dev/null 2>&1
+cat > "$WORK/fake-runner-big.sh" <<'RUNNER'
+#!/usr/bin/env bash
+echo "FAIL  src/services/dues.test.ts"
+echo "Tests: 1 failed, 0 passed"
+yes '    at Object.<anonymous> (node_modules/x/index.js:1:1)' | head -n 30000
+exit 1
+RUNNER
+OUT=$(bash .claude/scripts/gate.sh test --red-cmd "bash fake-runner-big.sh" 2>&1); RC=$?
+[ "$RC" = 0 ] && pass "records a red run whose output is larger than a pipe buffer" \
+              || fail "records a red run whose output is larger than a pipe buffer" "exit 0" "exit $RC: ${OUT:0:200}"
 
 head_ "16b. advance verify re-hashes red_files, not only the re-run"
 bash .claude/scripts/gate.sh idle >/dev/null 2>&1

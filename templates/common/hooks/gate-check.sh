@@ -265,7 +265,7 @@ fi
 # Note the asymmetry with the allow rules above, which stay case-SENSITIVE.
 # Widening a guard is safe; widening an allowlist is how you build a bypass.
 GUARDED=0
-if [ -n "$PROTECTED" ] && printf '%s' "$FILE" | grep -qiE "$PROTECTED"; then
+if [ -n "$PROTECTED" ] && grep -qiE "$PROTECTED" <<<"$FILE"; then
   GUARDED=1
 fi
 
@@ -443,7 +443,7 @@ fi
 # existing file is never blocked by this -- only creating a new one.
 NEW_SURFACE=0
 if [ -n "$SHARED_SURFACE" ] && [ ! -e "$FILE" ]; then
-  printf '%s' "$FILE" | grep -qE "$SHARED_SURFACE" && NEW_SURFACE=1
+  grep -qE "$SHARED_SURFACE" <<<"$FILE" && NEW_SURFACE=1
 fi
 
 if [ "$NEW_SURFACE" = "1" ] && [ -z "${REUSE:-}" ]; then

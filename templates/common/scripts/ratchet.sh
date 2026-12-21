@@ -44,7 +44,7 @@ DEFAULT_BAR=800
 SOURCE_ROOTS="{{SOURCE_ROOTS}}"
 MODE="${1:-check}"
 
-if printf '%s' "$SOURCE_ROOTS" | grep -q '{{'; then
+if grep -q '{{' <<<"$SOURCE_ROOTS"; then
   echo "ratchet: not configured (SOURCE_ROOTS is still a placeholder)." >&2
   echo "  Fill docs/setup/PROFILE.md and run ./configure.sh" >&2
   exit 1

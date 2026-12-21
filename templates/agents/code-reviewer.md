@@ -40,14 +40,20 @@ citation and a concrete fix. Cover, in this order:
      MAJOR, because nothing then held the implementer to the plan.
 3. **Error handling** — every failure path, including the ones the happy-path
    test does not reach. Swallowed exceptions, unchecked returns, retries with
-   no ceiling.
+   no ceiling, outbound calls with no timeout.
 4. **Duplication** — code that reimplements something this repo already has.
    Cite the existing implementation. When `graphify-out/` exists, ask the
    graph what else already does this before concluding nothing does — then
    open the file it names; an INFERRED edge is a lead, not a citation.
-5. **Readability** — naming, dead code, comments that explain what rather than
+5. **Design** — the other direction from duplication: an abstraction, flag or
+   generic helper with a single caller (YAGNI); a shared helper that takes a
+   flag per caller (a hasty abstraction, so inline it back); business logic
+   that builds queries or calls HTTP; one domain importing another's
+   internals, or reaching through a chain of objects. Judge in proportion to
+   the change; `.claude/rules/architecture.md` is the reference.
+6. **Readability** — naming, dead code, comments that explain what rather than
    why.
-6. **Standards** — conformance to the relevant `.claude/rules/` files.
+7. **Standards** — conformance to the relevant `.claude/rules/` files.
 
 Cite `file:line` for every finding. A finding without a citation cannot be
 acted on. Fix nothing.
