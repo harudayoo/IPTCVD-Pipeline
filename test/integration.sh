@@ -154,7 +154,7 @@ LM="$d/.claude/skills/codebase-map/layout.md"
 ( cd "$d" && bash .claude/scripts/layout-map.sh >/dev/null 2>&1 )
 grep -q '`packages/web/src`' "$LM" 2>/dev/null && grep -q '`packages/api/src`' "$LM" \
   && ok "layout-map: names every package root a glob matches" || no "layout-map: package roots missing from layout.md"
-grep -A3 'NOT guarded' "$LM" 2>/dev/null | grep -q '`packages/api`' \
+grep -q '`packages/api`' < <(grep -A3 'NOT guarded' "$LM" 2>/dev/null) \
   && ok "layout-map: lists the unguarded code" || no "layout-map: unguarded packages/api/scripts not listed"
 ( cd "$d" && echo 'export const c=1' > packages/web/src/c.ts && git add packages && git commit -qm edit \
   && bash .claude/scripts/layout-map.sh --check >/dev/null 2>&1 ) \
