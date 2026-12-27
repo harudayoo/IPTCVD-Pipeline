@@ -22,6 +22,9 @@ Check specifically for:
 - Migrations that are not reversible or not safe under live traffic
 - Coupling introduced for convenience that will be expensive to remove
 - A materially simpler design that gets 90% of the value
+- Business rules tangled with I/O, or one domain reaching into another's internals
+- Speculative generality: an abstraction, flag or extension point with one caller
+- An outbound dependency with no timeout, or a non-critical one that can take the core flow down with it
 - Acceptance criteria that cannot actually be observed or tested
 - Contracts that two agents will interpret differently when built in parallel
 

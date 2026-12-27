@@ -30,6 +30,11 @@ Write `docs/specs/<slug>/plan.md`:
 - **File map** — every file to create or modify.
 - **Data changes** — schema deltas and migration order.
 - **Risks and rollback** — what breaks if this is wrong.
+- **Rollout and signal** — only when the change alters runtime behaviour:
+  flagged, staged or all-at-once, with the reason, and the log line or metric
+  that shows it working and the one that shows it failing. Anything touching
+  auth, payments or a public contract is flagged or staged where the project
+  can do that.
 - **Scope** — one line, `Scope: <glob>,<glob>,...`, covering every source file
   in the file map and nothing else. It is recorded with `gate.sh scope` once
   the plan is approved, and the gate then refuses source edits outside it.

@@ -33,6 +33,11 @@ Write `docs/specs/<slug>/plan.md`:
   detail to `data-architect` when the change is non-trivial.
 - **Sequencing** — the order of work, and what is safe to parallelise.
 - **Risks and rollback** — what breaks if this is wrong, and how it is reversed.
+- **Rollout and signal** — only when the change alters runtime behaviour:
+  flagged, staged or all-at-once, with the reason, and the log line or metric
+  that shows it working and the one that shows it failing. Anything touching
+  auth, payments or a public contract is flagged or staged where the project
+  can do that. Delegate this to `devops-planner` when the roster has one.
 - **Out of scope** — explicit, so VERIFY does not grow the diff.
 - **Scope** — one line, `Scope: <glob>,<glob>,...`, covering every source
   file in the module map and nothing else. It is recorded with

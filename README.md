@@ -10,9 +10,9 @@ the verification fan-out and the token budget that plan can actually afford:
 
 | Plan | Agents | Skills | Rules | Verify | Debate | Reporting |
 |---|---|---|---|---|---|---|
-| **Pro** | 7 | 7 | 5 | one reviewer, then QA | single critic | monthly `/report` |
-| **Max** | 11 | 9 | 6 | 3 parallel, read-only | + proposal & judge | monthly `/report` |
-| **Max 20x** | 24 | 14 | 7 | 5 parallel, read-only | + agent teams / workflows | `/studio-report` on OTel |
+| **Pro** | 7 | 7 | 7 | one reviewer, then QA | single critic | monthly `/report` |
+| **Max** | 11 | 9 | 7 | 3 parallel, read-only | + proposal & judge | monthly `/report` |
+| **Max 20x** | 24 | 14 | 8 | 5 parallel, read-only | + agent teams / workflows | `/studio-report` on OTel |
 
 All three share the same enforcement layer: eight hooks, path-scoped rules, a
 committed gate file that carries the plan's *content*, and agent memory in
@@ -435,6 +435,16 @@ Discipline knowledge lives in `.claude/rules/`, not in separate agents — which
 is how one `implementer` covers front-end and back-end. Rules load automatically
 based on which files are touched, and cost nothing until then.
 
+Every tier installs the same engineering rules. `architecture.md` covers
+keeping domain logic away from I/O, single responsibility, grouping by
+capability, shallow coupling, YAGNI, deduplicating policy rather than shape,
+runtime schemas at every boundary (environment variables included), config
+outside code, and flagged rollout. `backend.md` adds timeouts, bounded retries,
+graceful degradation and correlation IDs. `frontend.md` adds the split between
+server state and UI state. `database.md` covers expand, migrate, contract. All
+of them are proportional: an existing convention wins, and a small script is
+not held to a module's standard.
+
 ### Max — 11 agents
 
 Adds `conductor` (owns phase order, never writes code) and `product-analyst`
@@ -446,8 +456,7 @@ Phases: `idea → plan → test → create → verify → document`.
 
 Verify dispatches `code-reviewer` (on Opus, checking the Sonnet build against
 the Opus plan and every logged scope change), `security-auditor` and `qa-runner` in
-parallel from one call. Adds `/debate` and `/design-tokens`, and the
-`database.md` rule.
+parallel from one call. Adds `/debate` and `/design-tokens`.
 
 ### Max 20x — 24 agents
 

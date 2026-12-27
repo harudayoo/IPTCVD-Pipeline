@@ -90,7 +90,7 @@ CMD="$(json_field "$INPUT" 'tool_input.command')"
 # and macOS) -- this residual check is the one place in this file that never
 # reaches gate-check.sh at all, so it has to carry that case-folding itself.
 if [ -z "${CMD:-}" ]; then
-  if printf '%s' "$INPUT" | grep -qiE "${ROOT_ALT}(/|\$)"; then
+  if grep -qiE "${ROOT_ALT}(/|\$)" <<<"$INPUT"; then
     echo 'BLOCKED: could not parse the command from the hook payload, and it names' >&2
     echo '  a guarded source root. Refusing to guess. Re-run the write through the' >&2
     echo '  Edit/Write tool, which is gated separately.' >&2
@@ -309,11 +309,11 @@ process_segments() {
       sed)
         # --in-place and --in-place=SUFFIX are the long form of -i and just as
         # much a write.
-        printf '%s\n' "$seg" | grep -qE '(^|[[:space:]])-[a-zA-Z]*i|--in-place(=|[[:space:]]|$)' || continue
+        grep -qE '(^|[[:space:]])-[a-zA-Z]*i|--in-place(=|[[:space:]]|$)' <<<"$seg" || continue
         # Operands are everything that is not a flag and not the script itself.
         # The script is the first non-flag arg UNLESS -e/-f supplied it.
         script_taken=0
-        printf '%s\n' "$seg" | grep -qE '(^|[[:space:]])-[a-zA-Z]*[ef]' && script_taken=1
+        grep -qE '(^|[[:space:]])-[a-zA-Z]*[ef]' <<<"$seg" && script_taken=1
         for a in "$@"; do
           case "$a" in -*) continue ;; esac
           if [ "$script_taken" = "0" ]; then script_taken=1; continue; fi
@@ -332,7 +332,7 @@ process_segments() {
         # awk writes with `print > "file"` entirely inside its program text, so no
         # operand of the command is the target. Only when a redirect is actually
         # present, so a plain `awk '{print $1}' f` is untouched.
-        printf '%s\n' "$seg" | grep -q '>' || continue
+        grep -q '>' <<<"$seg" || continue
         # An awk program normally sits inside a quoted shell word, so its own
         # string quotes often arrive escaped. Fold those before matching, or the
         # pattern cannot see the opening quote and the filename is never found.
@@ -376,7 +376,7 @@ process_segments() {
       perl|ruby)
         # -i is in-place editing: the same shape as `sed -i`, and just as much a
         # write.
-        printf '%s\n' "$seg" | grep -qE '(^|[[:space:]])-[a-zA-Z]*i' || continue
+        grep -qE '(^|[[:space:]])-[a-zA-Z]*i' <<<"$seg" || continue
         skip_next=0
         for a in "$@"; do
           if [ "$skip_next" = 1 ]; then skip_next=0; continue; fi
@@ -450,10 +450,9 @@ process_segments() {
         # every path OPERAND before the first expression primary (-exec,
         # -name, -type, ...) is a target root, which is conservative but sound
         # since find recurses through all of them.
-        printf '%s\n' "$seg" | grep -qE -- '-(exec|execdir|ok)[[:space:]]' || continue
-        printf '%s\n' "$seg" \
-          | grep -qE -- '-(exec|execdir|ok)[[:space:]]+[^ ]*/?(sed|perl|ruby|cp|mv|rm|tee|sponge|install|ln|truncate|shred|dd)([[:space:]]|$)' \
-          || continue
+        grep -qE -- '-(exec|execdir|ok)[[:space:]]' <<<"$seg" || continue
+        grep -qE -- '-(exec|execdir|ok)[[:space:]]+[^ ]*/?(sed|perl|ruby|cp|mv|rm|tee|sponge|install|ln|truncate|shred|dd)([[:space:]]|$)' \
+          <<<"$seg" || continue
         for a in "$@"; do
           case "$a" in -*) break ;; esac
           add_target "$a"
@@ -637,8 +636,8 @@ case "$CMD" in
     # fs.renameSync move a file into a guarded root without ever opening it.
     # PowerShell's own cmdlets (Set-Content, Copy-Item, ...) are the same
     # shape one layer further out: a write verb naming a guarded path.
-    if printf '%s' "$CMD" | tr '\042' '\047' \
-        | grep -qE "\.write|writeFile|file_put_contents|shutil\.|os\.(replace|rename|remove|unlink)|copyFileSync|renameSync|appendFileSync|\.rename\(|\.unlink\(|rmtree|open\([^)]*,[^)]*'[wax][+bt]*'|Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item"; then
+    if grep -qE "\.write|writeFile|file_put_contents|shutil\.|os\.(replace|rename|remove|unlink)|copyFileSync|renameSync|appendFileSync|\.rename\(|\.unlink\(|rmtree|open\([^)]*,[^)]*'[wax][+bt]*'|Set-Content|Add-Content|Out-File|Copy-Item|Move-Item|Remove-Item|New-Item" \
+        <<<"${CMD//\"/\'}"; then
       while IFS= read -r hit; do
         [ -n "$hit" ] || continue
         add_target "$(printf '%s' "$hit" | sed 's/^[^A-Za-z0-9_]//')"
@@ -665,10 +664,10 @@ esac
 # PROGRAM to be carried by the xargs too. A `> $VAR` redirect needs no such
 # qualifier: it is a write by construction.
 if [ -z "${TARGETS// /}" ]; then
-  if printf '%s' "$CMD" | grep -qiE "(^|[^A-Za-z0-9_./-])${ROOT_ALT}(/|\$)" \
-     && { printf '%s' "$CMD" | grep -qE '>[|]?[[:space:]]*[$]' \
-          || { printf '%s' "$CMD" | grep -qE '(^|[[:space:]])(xargs|parallel)([[:space:]]|$)' \
-               && printf '%s' "$CMD" | grep -qE '(^|[[:space:]])(cp|mv|rm|dd|tee|sponge|install|ln|truncate|shred|sed)([[:space:]]|$)'; }; }; then
+  if grep -qiE "(^|[^A-Za-z0-9_./-])${ROOT_ALT}(/|\$)" <<<"$CMD" \
+     && { grep -qE '>[|]?[[:space:]]*[$]' <<<"$CMD" \
+          || { grep -qE '(^|[[:space:]])(xargs|parallel)([[:space:]]|$)' <<<"$CMD" \
+               && grep -qE '(^|[[:space:]])(cp|mv|rm|dd|tee|sponge|install|ln|truncate|shred|sed)([[:space:]]|$)' <<<"$CMD"; }; }; then
     echo 'BLOCKED: this command writes through an indirection that cannot be resolved,' >&2
     echo '  and it names a guarded source root. Refusing to guess at the target.' >&2
     echo '  Name the file directly, or make the change through the Edit/Write tool.' >&2

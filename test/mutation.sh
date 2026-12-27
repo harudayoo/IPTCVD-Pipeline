@@ -158,6 +158,23 @@ mutate bashgate-ignores-sed test/hooks.sh \
   '    sed)' '    sed-disabled)' \
   'sed -i is no longer recognised as a write'
 
+# Shipped: under pipefail, `printf "$x" | grep -q` reads "found" as "not found"
+# once $x outgrows the pipe buffer, so the backstop for an unparseable payload
+# -- the one check meant to fail closed -- let a long command through.
+mutate bashgate-pipe-race test/hooks.sh \
+  templates/common/hooks/bash-gate.sh \
+  '  if grep -qiE "${ROOT_ALT}(/|\$)" <<<"$INPUT"; then' \
+  '  if printf '"'"'%s'"'"' "$INPUT" | grep -qiE "${ROOT_ALT}(/|\$)"; then' \
+  'a long unparseable payload slips past the fail-closed backstop'
+
+# The same race in gate.sh, failing the other way: a real red suite prints more
+# than the pipe buffer, and its assertion line was read as absent.
+mutate redcmd-pipe-race test/hooks.sh \
+  templates/common/scripts/gate.sh \
+  '      if ! grep -qE "$STUDIO_ASSERTION_PATTERN" <<<"$RCOUT"; then' \
+  '      if ! printf '"'"'%s'"'"' "$RCOUT" | grep -qE "$STUDIO_ASSERTION_PATTERN"; then' \
+  'a red run with a long output is refused as carrying no assertion'
+
 section "3. The evidence the gates read"
 
 # Shipped: `cmd | grep | head` reports the LAST command's status, so a red
@@ -236,8 +253,8 @@ mutate rule-loads-everywhere qa.sh \
 
 mutate readme-count-drift qa.sh \
   README.md \
-  '| **Pro** | 7 | 7 | 5 |' \
-  '| **Pro** | 9 | 7 | 5 |' \
+  '| **Pro** | 7 | 7 | 7 |' \
+  '| **Pro** | 9 | 7 | 7 |' \
   'the README advertises a tier size the manifest contradicts'
 
 # Shipped: bash-gate was added because Edit|Write is not the only way to write a

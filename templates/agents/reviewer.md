@@ -26,7 +26,10 @@ citation and a concrete fix. Cover, in this order:
    `bash .claude/scripts/gate.sh show`, and every SCOPE row in
    `bash .claude/scripts/gate.sh log 200` matches an amendment in `plan.md`.
    A scope widened with no plan change behind it is a BLOCKER.
-4. **Quality** — error handling, duplication, naming, dead code.
+4. **Quality** — error handling (including timeouts and bounded retries on
+   outbound calls), duplication of *policy*, and the opposite: an abstraction
+   with one caller, or a helper that takes a flag per caller. Business logic
+   tangled with I/O. Naming, dead code.
 5. **Standards** — conformance to the relevant `.claude/rules/` file.
 
 Write `docs/specs/<slug>/verification.md`. Fix nothing.

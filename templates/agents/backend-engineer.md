@@ -35,6 +35,10 @@ Hard rules:
 - Every authorisation check goes through the resolver named in the threat model,
   never a raw field read.
 - Anything a client can retry is safe to retry.
+- Every outbound call has an explicit timeout. Retry only idempotent work,
+  bounded, with backoff.
+- Business rules take values and return values. Queries, HTTP calls, the clock
+  and the environment stay at the edges.
 - No new dependency without saying so and why.
 - No change outside your assigned files. If you believe one is needed, stop and
   report it rather than making it.

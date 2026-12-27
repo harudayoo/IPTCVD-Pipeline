@@ -22,6 +22,9 @@ Check specifically:
 - Acceptance criteria that cannot actually be observed
 - Coupling introduced for convenience that will be expensive to remove
 - A materially simpler design that gets 90% of the value
+- Business rules tangled with I/O, or one domain reaching into another's internals
+- Speculative generality: an abstraction, flag or extension point with one caller
+- An outbound dependency with no timeout, or a non-critical one that can take the core flow down with it
 
 End with one line: the single change most likely to prevent an incident.
 If you find nothing above MINOR, say so plainly. A manufactured BLOCKER is

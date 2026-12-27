@@ -38,7 +38,19 @@ isolation assumption in a comment where it matters.
 **Data access.** Parameterised queries only. Eager-load relations that a loop
 will touch — an N+1 in a request path is a defect, not a nit.
 
-**Logging.** Structured. No PII, tokens, or secrets in log lines, ever.
+**Logging and tracing.** Structured: one event per line, as key/value pairs,
+not interpolated prose. Every request gets a request or correlation ID at the
+edge. It goes on every log line for that request, into the response headers,
+onto outbound calls, and onto any job the request queues. When the project has
+metrics or tracing, a new endpoint or job emits them as well. No PII, tokens,
+or secrets in log lines, ever.
+
+**Outbound calls.** Every network call (HTTP, database, cache, queue,
+third-party SDK) has an explicit timeout. Never rely on the library default,
+which is often "forever". Retry only an idempotent operation, with a ceiling
+and exponential backoff plus jitter. A dependency the core flow does not need
+(recommendations, analytics, enrichment) fails soft: log it, return the core
+result, and don't turn its outage into ours.
 
 **Idempotency.** Anything a client can retry must be safe to retry.
 

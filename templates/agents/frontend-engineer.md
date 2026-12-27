@@ -31,6 +31,8 @@ Hard rules:
   layout, not a narrowed desktop. No horizontal scroll at 320px.
 - Compose the existing component library rather than duplicating it. Read it
   first.
+- Remote data goes through the project's data layer or query cache, never
+  copied into local state. Local state is for UI only. Derive, don't store.
 - No change outside your assigned files.
 
 After each component, run the project type-check (`{{TYPECHECK_COMMAND}}`) and
