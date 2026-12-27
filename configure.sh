@@ -444,7 +444,7 @@ for _t in $TEST_ROOT; do
   IFS="$OLDIFS"
   _t="${_t//[[:space:]]/}"; _t="${_t%/}"
   [ -n "$_t" ] || { IFS=','; continue; }
-  if printf '%s/x\n' "$_t" | grep -qiE "$SOURCE_ROOTS_REGEX"; then
+  if grep -qiE "$SOURCE_ROOTS_REGEX" <<<"$_t/x"; then
     c_yel "  warning: test root '$_t' is inside a source root ($SOURCE_ROOTS)."
     c_dim "    A location-based allow rule there would ungate the whole root, so it"
     c_dim "    is dropped. Test files are still matched by filename (*_test.*,"
@@ -625,7 +625,7 @@ fi
 # If there is no UI, drop the UI-only pieces rather than leaving them to rot.
 # Which pieces those are is declared per tier, because a Max 20x install has
 # six UI agents and a Pro install has one.
-if [ "$DRY_RUN" = 0 ] && printf '%s' "$HAS_UI" | grep -qi '^no'; then
+if [ "$DRY_RUN" = 0 ] && grep -qi '^no' <<<"$HAS_UI"; then
   dropped=""
   for a in ${TIER_UI_AGENTS:-}; do
     [ -f "$TARGET/.claude/agents/$a.md" ] || continue
