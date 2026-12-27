@@ -97,9 +97,9 @@ head_ "3. Read-only agents cannot write"
 for b in code-reviewer reviewer security-auditor perf-a11y-auditor seo-auditor; do
   f="templates/agents/$b.md"; [ -f "$f" ] || continue
   t="$(fm "$f" tools)"; dt="$(fm "$f" disallowedTools)"
-  if printf '%s' "$t" | grep -qE '\b(Write|Edit)\b'; then
+  if grep -qE '\b(Write|Edit)\b' <<<"$t"; then
     fail "$b is a verify-phase auditor but lists Write/Edit in tools"
-  elif printf '%s' "$dt" | grep -qE '\b(Write|Edit)\b'; then
+  elif grep -qE '\b(Write|Edit)\b' <<<"$dt"; then
     pass "$b: read-only (Write/Edit disallowed)"
   else
     pass "$b: read-only (Write/Edit not granted)"
@@ -131,7 +131,7 @@ done
 head_ "6. Path-scoped rules"
 for f in templates/rules/*.md; do
   b="$(basename "$f" .md)"
-  if sed -n '/^---$/,/^---$/p' "$f" | grep -q '^paths:'; then
+  if grep -q '^paths:' < <(sed -n '/^---$/,/^---$/p' "$f"); then
     pass "rule: $b.md is path-scoped"
   else
     fail "rule: $b.md has no paths: frontmatter — it would load in every session"
@@ -212,7 +212,7 @@ SUBST="$(grep -oE '"[A-Z_]+=\$' configure.sh | tr -d '"=$' ; \
 USED="$(grep -rhoE '\{\{[A-Z_]+\}\}' templates/ | tr -d '{}' | sort -u)"
 missing=""
 for p in $USED; do
-  printf '%s\n' "$SUBST" | grep -qx "$p" || missing="$missing $p"
+  grep -qx "$p" <<<"$SUBST" || missing="$missing $p"
 done
 if [ -n "$missing" ]; then
   fail "placeholders used in templates but never substituted:$missing"
