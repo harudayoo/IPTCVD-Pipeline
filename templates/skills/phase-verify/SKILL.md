@@ -40,8 +40,10 @@ or an advisory ID, plus evidence paths.
 
 `gate.sh advance verify` reads the diff's changed lines and names any sensitive
 area it touches: auth, payments, personal data, data access, migrations,
-endpoints, code execution, secrets, dependencies. When it names none, verify as
-usual. When it does:
+endpoints, code execution, secrets, dependencies. It also names what may not
+hold up under load: `unbounded-read`, `call-in-loop`, `no-timeout`. Judge those
+against the plan's **Scale** line. When it names none, verify as usual. When it
+does:
 
 - Brief `security-auditor` to run `bash .claude/scripts/risk.sh` and answer
   every question it prints, on top of its normal audit.

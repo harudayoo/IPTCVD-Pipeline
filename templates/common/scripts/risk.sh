@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# What in this slice's diff needs a deliberate security answer?
+# What in this slice's diff needs a deliberate answer on security or scale?
 #
 #   bash .claude/scripts/risk.sh            # areas touched, file:line evidence,
 #                                           # and the questions to answer
@@ -17,6 +17,12 @@
 # It is a pattern match, so read it as a floor. It says where to look, not that
 # the code is wrong, and finding nothing does not prove a change is safe. Test
 # files, docs, lockfiles and comment-only lines are skipped.
+#
+# The scale areas (unbounded-read, call-in-loop, no-timeout) also read the code
+# around a changed line, because the limit or the loop is usually on another
+# one. They see indentation, not types: a query behind a helper, or a lazy
+# relation read in a loop, looks like any other call. Nothing here runs a query
+# or measures a load.
 #
 # Exit: 0 = classified (even if nothing was found), 3 = no git repository here.
 set -uo pipefail
@@ -108,12 +114,101 @@ else
   : > "$T/code"
 fi
 
+# scale: <area><TAB><file>:<line> +<text>, from the changed lines read in place.
+: > "$T/scale"
+if [ -s "$T/code" ]; then
+  LC_ALL=C awk '
+    function ind(s) { match(s, /^[ \t]*/); return RLENGTH }
+    function hit(name, i) { if (!((name, i) in done)) { done[name, i] = 1; print name "\t" file ":" i " +" L[i] } }
+    # The statement line i belongs to: back over a method chain to where it
+    # starts, then on to its end by indentation, or by quote for SQL text.
+    function stmt(i,   a, b, d, s, sql) {
+      a = i
+      while (a > 1 && i - a < 8 && l[a] ~ /^[ \t]*(\.|->|\?\.)/) a--
+      d = ind(l[a]); s = l[a]; sql = (l[i] ~ SQL && l[i] !~ /select .*["`;\047]/)
+      for (b = a + 1; b <= n && b - a < 25; b++) {
+        if (sql) { s = s " " l[b]; if (l[b] ~ /["`;\047]|^[ \t]*$/) break; continue }
+        if (b > i && l[b] !~ /^[ \t]*$/ && ind(l[b]) <= d && l[b] !~ /^[ \t]*(\.|->|\?\.|\)|\]|\})/) break
+        s = s " " l[b]
+      }
+      return s
+    }
+    # The loop line i runs inside, or 0. Walks out by indentation.
+    function loop(i,   j, c, d) {
+      c = ind(l[i])
+      for (j = i - 1; j > 0 && i - j < 60 && c > 0; j--) {
+        if (l[j] ~ /^[ \t]*\{?[ \t]*$/) continue
+        d = ind(l[j]); if (d >= c) continue
+        c = d; if (l[j] ~ FOR || l[j] ~ EACH) return j
+      }
+      return 0
+    }
+    function check(   i, j, s, q, c) {
+      for (i = 1; i <= n; i++) {
+        q = (l[i] ~ QUERY); c = (l[i] ~ CALL && l[i] !~ DEFINES)
+        if (q || c) {
+          j = loop(i)
+          if (j && (add[i] || add[j])) hit("call-in-loop", i)
+          else if (add[i] && (l[i] ~ INLINE_Q || l[i] ~ INLINE_C)) hit("call-in-loop", i)
+        }
+        if (!add[i]) continue
+        if (c && l[i] !~ /fetch\(["`\047]\// && stmt(i) !~ /timeout|signal|deadline|abort/) hit("no-timeout", i)
+        if (file !~ /migrat/ && l[i] !~ /^[ \t]*(import|export) .* from /) {
+          s = ""
+          if (l[i] ~ LIST) s = stmt(i)
+          else if (l[i] ~ SQL) { s = stmt(i); if (s !~ /select .* from /) s = "" }
+          if (s != "" && s !~ BOUND) hit("unbounded-read", i)
+        }
+      }
+    }
+    function flush_file(   i, row) {
+      if (file == "") return
+      n = 0; while ((getline row < file) > 0) { n++; sub(/\r$/, "", row); L[n] = row; l[n] = tolower(row) }
+      close(file); if (n) check()
+      for (i in L) delete L[i]; for (i in l) delete l[i]; for (i in add) delete add[i]
+      for (i in done) delete done[i]
+    }
+    BEGIN {
+      q = "\\.(query|execute|raw|query_?raw|find_?unique|find_?first|find_?many|find_?all|find_?one|find_?by[a-z_]*|find_?or_?fail|first_?or_?fail|first_?or_?create|get_?many|count_?documents|aggregate|insert_?one|update_?one|upsert)(<[^>]*>)?\\("
+      QUERY = q "|->(get|first|save|exists)\\(\\)|::(find|where|create|all)\\(|\\.objects\\.(get|filter|all|create)\\(|await .*\\.(save|create|update|delete)\\(|[\"`\047](select .* from |insert into |update .* set |delete from )"
+      c = "axios(\\.(get|post|put|patch|delete|request))?\\(|requests\\.(get|post|put|patch|delete)\\(|urlopen\\(|file_get_contents\\([\"\047]http"
+      CALL = "(^|[^a-z0-9_.$>])(fetch\\(|http\\.(get|post)\\(|" c ")|curl_exec\\(|http::(get|post|put|patch|delete)\\("
+      DEFINES = "fetch\\(\\)|^[ \t]*((export|default|static|async|function) )*fetch\\([^()]*\\)[^=]*\\{[ \t]*$"
+      FOR = "^[ \t]*(\\} *)?(async )?(for|foreach|@foreach|while)([ \t(]|$)|^[ \t]*(loop do|loop \\{)"
+      each = "(\\.(map|flat_?map|for_?each|each|each_with_index|find_each)|array_map|array_walk)"
+      EACH = each "([ (]|$)"
+      INLINE_Q = each "[ (].*(=>|->|function|\\|).*(" q ")|(" q ").* for [a-z_, ]+ in "
+      INLINE_C = each "[ (].*(=>|->|function|\\|).*(fetch\\(|" c ")|(fetch\\(|" c ").* for [a-z_, ]+ in "
+      SQL = "(^|[\"`\047 (])select( |$)"
+      LIST = "\\.(find_?many|find_?all|get_?many|to_?list_?async|fetch_?all)(<[^>]*>)?\\(|\\.find\\((\\{|\\))|\\.objects\\.(all|filter)\\(|[a-z0-9_)]\\.all\\(\\)|::all\\(\\)|->get\\(\\)"
+      BOUND = "\\.(exists|count|first|last|latest|earliest|aggregate|update|delete)\\(|limit|[^a-z]take[^a-z]|paginat|per_?page|page_?size|[^a-z]top[ (]|fetch (first|next)|chunk|cursor|\\[[a-z0-9_]*:[a-z0-9_]+\\]|select (count|sum|min|max|avg|exists)[ (]|where ([a-z_]+\\.)?id *= "
+    }
+    {
+      t = index($0, "\t"); if (substr($0, t + 1, 1) != "+") next
+      f = substr($0, 1, t - 1); match(f, /:[0-9]+$/)
+      num = substr(f, RSTART + 1) + 0; f = substr(f, 1, RSTART - 1)
+      if (f != file) { flush_file(); file = f }
+      add[num] = 1
+    }
+    END { flush_file() }' "$T/code" > "$T/scale"
+fi
+
 FOUND=0
 # area <name> <line regex> <path regex> <questions...>
 area() {
   local name="$1" re="$2" pre="$3" hits; shift 3
   hits=$( { [ -n "$pre" ] && grep -iE "$pre" "$T/paths" | sed 's/$/  (by name)/'
             [ -n "$re" ]  && LC_ALL=C grep -iE $'\t.*('"$re)" "$T/code" | tr '\t' ' ' | cut -c1-140; } 2>/dev/null )
+  report "$name" "$hits" "$@"
+}
+# scale <name> <questions...>
+scale() {
+  local name="$1"; shift
+  report "$name" "$(LC_ALL=C awk -F'\t' -v a="$name" '$1 == a { sub(/^[^\t]*\t/, ""); print }' "$T/scale" | tr '\t' ' ' | cut -c1-140)" "$@"
+}
+# report <name> <evidence> <questions...>
+report() {
+  local name="$1" hits="$2"; shift 2
   [ -n "$hits" ] || return 0
   FOUND=$((FOUND + 1))
   if [ "$NAMES" = 1 ]; then printf '%s\n' "$name"; return 0; fi
@@ -148,7 +243,7 @@ area data-access \
   '(^|/)(models?|entities|dao|repositories)/|repository' \
   'Can a caller pass another owner'"'"'s id? Trace one query to its scope filter.' \
   'Is every value bound as a parameter, with nothing concatenated into SQL?' \
-  'Is the result bounded, and does the filter have an index at real data size?'
+  'Does the filter have an index that holds at real data size?'
 area migration \
   '(create|alter|drop|truncate) (table|column|index)|drop_?(table|column)|rename_?column' \
   '(^|/)(migrations?|migrate)/|schema\.(prisma|rb|sql)$' \
@@ -176,6 +271,16 @@ area dependency \
   '(^|/)(package\.json|composer\.json|Cargo\.toml|go\.mod|pyproject\.toml|requirements\.txt|Gemfile|build\.gradle(\.kts)?|pom\.xml|[^/]*\.csproj)$' \
   'What was checked first, and is it maintained and licensed for this use?' \
   'Did the dependency audit command run on it, and what did it report?'
+scale unbounded-read \
+  'How many rows can this return at the size the plan expects, and in two years?' \
+  'What caps it, and can the caller raise or skip that cap?'
+scale call-in-loop \
+  'How many queries or calls does one request make for 1,000 rows?' \
+  'Can it be one batched call or an eager load? If not, what bounds the loop?' \
+  'If they run at once, what limits how many?'
+scale no-timeout \
+  'How long can this wait, and what does the user get when the other side hangs?' \
+  'Is any retry bounded, spaced out, and safe to repeat?'
 
 [ "$NAMES" = 1 ] && exit 0
 if [ "$FOUND" = 0 ]; then
@@ -184,7 +289,7 @@ else
   cat <<'NOTE'
 
 Answer each area in docs/specs/<slug>/verification.md, one line each:
-  - <area>: PASS <file:line> <what makes it safe>
+  - <area>: PASS <file:line> <what makes it safe at the expected size>
   - <area>: n/a: <why this match is not that kind of change>
   - <area>: BLOCKER <file:line> <what is wrong>
 NOTE

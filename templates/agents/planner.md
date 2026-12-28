@@ -29,6 +29,9 @@ Write `docs/specs/<slug>/plan.md`:
   with no rejected alternative has been asserted, not designed.
 - **File map** — every file to create or modify.
 - **Data changes** — schema deltas and migration order.
+- **Scale** — only when the change reads or writes stored data, adds an endpoint
+  or calls another service: rows and requests expected now and in two years,
+  and what caps each. Ask me for the numbers; an assumed one is marked assumed.
 - **Risks and rollback** — what breaks if this is wrong.
 - **Rollout and signal** — only when the change alters runtime behaviour:
   flagged, staged or all-at-once, with the reason, and the log line or metric

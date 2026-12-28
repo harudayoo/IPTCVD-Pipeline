@@ -80,10 +80,12 @@ ends its approval. "Looks good" is not recorded; ask for the exact words.
 
 `gate.sh advance verify` reads the diff's changed lines and names any sensitive
 area it touches: auth, payments, personal data, data access, migrations,
-endpoints, code execution, secrets, dependencies. When it names none, verify as
-usual. When it does:
+endpoints, code execution, secrets, dependencies. It also names what may not
+hold up under load: `unbounded-read`, `call-in-loop`, `no-timeout`. Judge those
+against the plan's **Scale** line. When it names none, verify as usual. When it
+does:
 
-- Dispatch `reviewer` a second time for security only, briefed to run
+- Dispatch `reviewer` a second time for these areas only, briefed to run
   `bash .claude/scripts/risk.sh` and answer every question it prints. One
   reviewer covering everything skims exactly these.
 - Record the answers in `verification.md`, one line per area, in the form

@@ -444,6 +444,26 @@ mutate risk-fails-open test/risk.sh \
   '[ "$rc" = 0 ] || {' '[ 0 = 0 ] || {' \
   'a missing or broken risk.sh waves every diff through'
 
+mutate scale-limit-ignored test/risk.sh \
+  templates/common/scripts/risk.sh \
+  'if (s != "" && s !~ BOUND)' 'if (s != "")' \
+  'a query with a limit is flagged, until nobody reads the check'
+
+mutate scale-limit-borrowed test/risk.sh \
+  templates/common/scripts/risk.sh \
+  'if (b > i && l[b] !~ /^[ \t]*$/ && ind(l[b]) <= d' 'if (0 && ind(l[b]) <= d' \
+  'an unlimited query passes on the next statement'"'"'s limit'
+
+mutate scale-new-loop-old-query test/risk.sh \
+  templates/common/scripts/risk.sh \
+  'if (j && (add[i] || add[j]))' 'if (j && add[i])' \
+  'a loop put around an existing query goes unseen'
+
+mutate scale-old-code-blamed test/risk.sh \
+  templates/common/scripts/risk.sh \
+  'if (!add[i]) continue' ';' \
+  'a slice has to answer for code it did not touch'
+
 section "6d. Approvals"
 
 mutate approval-not-required test/approvals.sh \
