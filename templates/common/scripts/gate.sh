@@ -27,6 +27,16 @@
 #     # replace the file map on record, keeping every note; logged as a SCOPE
 #     # row with the old and new map, so a widened scope is visible at VERIFY
 #
+#   bash .claude/scripts/gate.sh next      # where the slice stands, what is
+#                                          # missing, and the exact next command
+#   bash .claude/scripts/gate.sh plan --slug dues-export
+#     # names the slice; docs/specs/<slug>/ is where `next` looks for artifacts
+#
+#   bash .claude/scripts/gate.sh fix --problem "..." --scope "src/services/dues.ts"
+#     # the small-fix lane (/fix): opens source on a RECORDED red test and at
+#     # most three exact paths: no globs, no migrations, nothing named like auth,
+#     # payment or data-access code. No plan phase. Anything else is refused.
+#
 #   bash .claude/scripts/gate.sh advance verify   # next phase, SAME notes --
 #                                          # also re-runs red_cmd and re-hashes
 #                                          # red_files; refuses if either moved
@@ -119,6 +129,7 @@ read_all_keys() {
   REUSE=$(read_key reuse); DEPS=$(read_key deps)
   RED_CMD=$(read_key red_cmd); RED_RC=$(read_key red_rc); RED_AT=$(read_key red_at)
   RED_FILES=$(read_key red_files); RED_SHA=$(read_key red_sha)
+  SLUG=$(read_key slug); LANE=$(read_key lane)
 }
 
 # write_gate <phase> -- writes every currently-set field (unset ones simply do
@@ -128,6 +139,8 @@ read_all_keys() {
 write_gate() {
   {
     printf '{"phase":"%s"' "$1"
+    [ -n "${SLUG:-}" ]      && printf ',"slug":"%s"'      "$(esc "$SLUG")"
+    [ -n "${LANE:-}" ]      && printf ',"lane":"%s"'      "$(esc "$LANE")"
     [ -n "${PROBLEM:-}" ]   && printf ',"problem":"%s"'   "$(esc "$PROBLEM")"
     [ -n "${RED:-}" ]       && printf ',"red":"%s"'       "$(esc "$RED")"
     [ -n "${SCOPE:-}" ]     && printf ',"scope":"%s"'     "$(esc "$SCOPE")"
@@ -150,15 +163,144 @@ write_gate() {
 # to comparing against HEAD.
 seal_gate() { studio_gate_sum "$GATE" > "$STUDIO_GATE_SEAL" 2>/dev/null || true; }
 
+# log_phase <new> -- one row per transition. This replaces an `approved` list
+# the skills asked the agent to append to gate.json by hand: settings deny that
+# edit, the next write_gate dropped it, and nothing ever read it. A row says
+# the transition was made and when; it cannot prove a human approved it.
+log_phase() { studio_log_gate gate.sh PHASE "$1" "${SLUG:--}" "from=${PHASE_WAS:-idle}"; }
+
+# lane_fits <scope> -- the small-fix lane's size limit. Checked here and not
+# only in the /fix skill, because a lane whose limit is prose is just a way
+# round the plan phase.
+lane_fits() {
+  local n=0 e oldifs="$IFS" why=""
+  IFS=','; set -f
+  for e in $1; do
+    e="${e#"${e%%[![:space:]]*}"}"; e="${e%"${e##*[![:space:]]}"}"; e="${e#./}"
+    [ -n "$e" ] || continue
+    n=$((n + 1))
+    case "$e" in
+      *[*?[]*) why="'$e' is a glob; name exact files" ;;
+      migrations/*|*/migrations/*|migration/*|*/migration/*|*schema.prisma|*schema.rb)
+        why="'$e' is a schema change, which needs a plan" ;;
+    esac
+    # Judged by NAME, so it is a floor and not a finding: a neutrally named
+    # file can still hold an authorisation check, which is what the /fix review
+    # is told to look for. `auth` excludes `author` but not `authorise`.
+    grep -qiE 'auth([^o]|ori[sz]|$)|login|passw|session|permission|polic(y|ies)|credential|secret|crypt|jwt|tenant|security|payment|billing|checkout|repositor(y|ies)|quer(y|ies)|(^|/)(models?|entities|dao)/' <<<"$e" \
+      && why="'$e' looks like security, payment or data-access code"
+  done
+  set +f; IFS="$oldifs"
+  [ "$n" -gt 0 ] || why="no files named"
+  [ "$n" -le 3 ] || why="$n files; the limit is 3"
+  [ -z "$why" ] && return 0
+  echo "refusing: this does not fit the small-fix lane ($why)." >&2
+  echo "  Run it through the full pipeline (/feature, or the conductor agent)." >&2
+  return 1
+}
+
 CMD="${1:-show}"
 [ $# -gt 0 ] && shift
+PHASE_WAS=""; SLUG=""; LANE=""
+if [ -f "$GATE" ]; then PHASE_WAS=$(read_key phase); SLUG=$(read_key slug); fi
 
 case "$CMD" in
   idle|plan|document)
+    if [ "$CMD" = plan ] && [ $# -gt 0 ]; then
+      [ "$1" = "--slug" ] || { echo "unknown flag: $1" >&2; usage >&2; exit 1; }
+      case "${2:-}" in
+        ""|.*|*[!A-Za-z0-9._-]*)
+          echo "refusing: --slug takes letters, digits, '.', '_' and '-', as in docs/specs/<slug>/." >&2; exit 1 ;;
+      esac
+      SLUG="$2"
+    fi
     mkdir -p "$(dirname "$GATE")"
-    printf '{"phase":"%s"}\n' "$CMD" > "$GATE"
+    log_phase "$CMD"
+    # idle closes the slice, so it drops its name along with everything else.
+    [ "$CMD" = idle ] && SLUG=""
+    if [ -n "$SLUG" ]; then
+      printf '{"phase":"%s","slug":"%s"}\n' "$CMD" "$SLUG" > "$GATE"
+    else
+      printf '{"phase":"%s"}\n' "$CMD" > "$GATE"
+    fi
     seal_gate
     echo "gate: $CMD — source edits are blocked."
+    ;;
+
+  next)
+    # Read-only. Runs nothing it reports on: in particular it never runs
+    # red_cmd, so asking where you are is always cheap.
+    GS="$(studio_script_cmd gate.sh)"
+    if [ -f "$GATE" ]; then read_all_keys; fi
+    PH="${PHASE_WAS:-idle}"
+    SD=""; [ -n "$SLUG" ] && SD="$STUDIO_HOME/docs/specs/$SLUG"
+    echo "phase: $PH${SLUG:+   slice: $SLUG}${LANE:+   lane: $LANE}"
+    need() { [ -z "$SD" ] || [ -s "$SD/$1" ] || echo "missing: docs/specs/$SLUG/$1"; }
+    case "$PH" in
+      plan)
+        need plan.md; need critique.md
+        [ -n "$SD" ] || echo "note: no slug on record -- $GS plan --slug <slug> lets this check the artifacts."
+        echo "next: once the plan is approved:  $GS test" ;;
+      test)
+        PSCOPE=""
+        [ -n "$SD" ] && [ -f "$SD/plan.md" ] \
+          && PSCOPE=$(sed -n 's/^[-*[:space:]]*Scope:[*[:space:]]*//p' "$SD/plan.md" | head -1 | tr -d '`"')
+        if [ -z "$SCOPE" ] && [ -n "$SD" ]; then
+          echo "missing: the plan's file map"
+          echo "next: $GS scope \"${PSCOPE:-<the Scope: line from plan.md>}\""
+        elif [ -z "$RED_CMD" ] || [ "${RED_RC:-0}" = 0 ]; then
+          echo "missing: a recorded failing test"
+          echo "next: $GS test --red-cmd \"<the failing test command>\""
+        elif [ -n "$SD" ]; then
+          echo "next: once approved:  $GS create --problem \"<what breaks, and what is out of scope>\""
+        else
+          echo "next: once approved:  $GS create --problem \"<what breaks, and what is out of scope>\""
+          echo "  or, for a small fix:  $GS fix --problem \"<what breaks>\" --scope \"<up to 3 exact files>\""
+        fi ;;
+      create)
+        [ "$LANE" = fix ] || need evidence/tests-green.txt
+        [ -n "$RED_CMD" ] && echo "turn green: $RED_CMD"
+        echo "next: once it is green:  $GS advance verify" ;;
+      verify)
+        if [ "$LANE" = fix ]; then
+          echo "next: one review, no BLOCKER left, then:  $GS idle"
+        else
+          need verification.md
+          echo "next: once approved with zero BLOCKERs:  $GS advance document"
+        fi
+        echo "  findings to fix:  $GS advance create" ;;
+      document)
+        echo "next: docs updated, then:  $GS idle   (and /handoff)" ;;
+      *)
+        echo "next: no slice is open. Small bug with a test: /fix. Anything with a design question: start a slice with $GS plan --slug <slug>" ;;
+    esac
+    ;;
+
+  fix)
+    if [ -f "$GATE" ]; then read_all_keys; else RED_CMD=""; RED_RC=""; fi
+    PROBLEM=""; SCOPE=""; REUSE=""; DEPS=""
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --problem) shift; PROBLEM="${1:-}" ;;
+        --scope)   shift; SCOPE="${1:-}" ;;
+        *) echo "unknown flag: $1 (the fix lane takes --problem and --scope only)" >&2; exit 1 ;;
+      esac
+      [ $# -gt 0 ] && shift
+    done
+    # The recorded red is what this lane trades the plan phase for, so unlike
+    # `create` there is no typed-sentence or n/a way in.
+    if [ "$PHASE_WAS" != test ] || [ -z "$RED_CMD" ] || [ "${RED_RC:-0}" = 0 ]; then
+      echo "refusing: the fix lane opens only on a recorded failing test. First:" >&2
+      echo "    $(studio_script_cmd gate.sh) test --red-cmd \"<the failing test command>\"" >&2
+      exit 1
+    fi
+    lane_fits "$SCOPE" || exit 1
+    RED="recorded: \`$RED_CMD\` exited $RED_RC ($RED_AT)"
+    studio_validate_notes "$PROBLEM" "$RED" "" "" || exit 1
+    LANE=fix
+    write_gate create
+    echo "gate: create (small-fix lane) — source open for: $SCOPE"
+    studio_log_gate gate.sh OPEN create lane:fix red-recorded
     ;;
 
   test)
@@ -234,6 +376,7 @@ EOF
       if [ -f "$GATE" ]; then read_all_keys; else
         PROBLEM=""; RED=""; SCOPE=""; REUSE=""; DEPS=""
       fi
+      LANE=""
       RED_CMD="$RED_CMD_ARG"; RED_RC="$RCRC"
       RED_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
       RED_FILES="$(printf '%s' "$RFILES" | tr '\n' ',')"
@@ -246,17 +389,14 @@ EOF
       printf '%s\n' "$RFILES" | sed 's/^/  /'
       studio_log_gate gate.sh RED test "$RED_CMD_ARG" "rc=$RCRC files=$NFILES"
     else
-      # The file map recorded at the end of PLAN survives into TEST; nothing
-      # else does, same as before.
+      # The slice's name and the file map recorded at the end of PLAN survive
+      # into TEST; nothing else does.
       KEEP_SCOPE=""
       [ -f "$GATE" ] && KEEP_SCOPE=$(read_key scope)
       mkdir -p "$(dirname "$GATE")"
-      if [ -n "$KEEP_SCOPE" ]; then
-        printf '{"phase":"test","scope":"%s"}\n' "$(esc "$KEEP_SCOPE")" > "$GATE"
-      else
-        printf '{"phase":"test"}\n' > "$GATE"
-      fi
-      seal_gate
+      SCOPE="$KEEP_SCOPE"
+      write_gate test
+      log_phase test
       echo "gate: test — source edits are blocked."
     fi
     ;;
@@ -298,6 +438,7 @@ EOF
     read_all_keys
     OLDSCOPE="$SCOPE"
     SCOPE="$NEWSCOPE"
+    if [ "$LANE" = fix ]; then lane_fits "$SCOPE" || exit 1; fi
     write_gate "$PHASE_NOW"
     echo "gate: scope recorded ($PHASE_NOW): $SCOPE"
     studio_log_gate gate.sh SCOPE "$PHASE_NOW" "$SCOPE" "was: ${OLDSCOPE:-none}"
@@ -387,6 +528,7 @@ EOF
       RED_RC="0"
     fi
 
+    log_phase "$NEXT"
     write_gate "$NEXT"
     echo "gate: $NEXT (notes carried forward)"
     ;;

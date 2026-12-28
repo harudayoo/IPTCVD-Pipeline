@@ -49,7 +49,7 @@ This phase closes when:
 Then record the slice and move to the planning phase:
 
 ```bash
-bash .claude/scripts/gate.sh plan
+bash .claude/scripts/gate.sh plan --slug <slug>
 ```
 
 `plan` keeps source edits blocked — that is the point of the phase. Carry the
@@ -57,7 +57,7 @@ problem statement you just wrote into the plan phase; it becomes `--problem`
 when the gate is opened, and it is the one sentence the whole slice is judged
 against.
 
-Then update `.claude/state/gate.json`: set `slug`,
-`spec_dir`, and append `idea` to `approved`.
+`--slug` names the slice, so `gate.sh next` can say at any point which artifact
+is missing and which command comes next.
 
 Stop after this phase. Report what needs my approval.

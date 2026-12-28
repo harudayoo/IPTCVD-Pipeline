@@ -10,9 +10,9 @@ the verification fan-out and the token budget that plan can actually afford:
 
 | Plan | Agents | Skills | Rules | Verify | Debate | Reporting |
 |---|---|---|---|---|---|---|
-| **Pro** | 7 | 7 | 7 | one reviewer, then QA | single critic | monthly `/report` |
-| **Max** | 11 | 9 | 7 | 3 parallel, read-only | + proposal & judge | monthly `/report` |
-| **Max 20x** | 24 | 14 | 8 | 5 parallel, read-only | + agent teams / workflows | `/studio-report` on OTel |
+| **Pro** | 7 | 8 | 7 | one reviewer, then QA | single critic | monthly `/report` |
+| **Max** | 11 | 10 | 7 | 3 parallel, read-only | + proposal & judge | monthly `/report` |
+| **Max 20x** | 24 | 15 | 8 | 5 parallel, read-only | + agent teams / workflows | `/studio-report` on OTel |
 
 All three share the same enforcement layer: eight hooks, path-scoped rules, a
 committed gate file that carries the plan's *content*, and agent memory in
@@ -821,9 +821,15 @@ two orders of magnitude of overhead for a change that was never going to
 benefit from a plan.
 
 **Run `/feature` when** the change has a design question in it, touches more
-than one file, changes behaviour anyone could observe, or is a bug fix — bug
-fixes go through the pipeline no matter how small, because the failing test is
-the whole point.
+than one file, or changes behaviour anyone could observe.
+
+**Run `/fix` for** a small bug whose cause you understand. It skips the plan
+and keeps the proof: a recorded failing test, at most three named files, your
+approval before source opens, and one reviewer. `gate.sh fix` enforces the
+first two, and refuses migrations and any path named like authentication,
+payment or data-access code. It judges names, not contents, so the reviewer is
+told to send back anything sensitive that got past it. Those changes, and any
+dependency change, take the full pipeline however small they are.
 
 **Do not run it for** a typo in a string or comment, a log-level change, a
 version bump you already decided on, a formatting-only pass, or a revert.
@@ -918,6 +924,13 @@ use the conductor agent to start: add invoice CSV export
 /phase-idea → /phase-plan → /debate → /phase-test → /phase-create
             → /phase-verify → /phase-document
 /studio-report 2026-08              # month end
+```
+
+### Any plan
+
+```
+/fix the export header drops the currency   # → failing test, you approve, fix, one review
+bash .claude/scripts/gate.sh next           # → where am I, what is missing, what do I run
 ```
 
 Three `/clear` calls per feature is not excessive. It is the difference between
@@ -1049,9 +1062,9 @@ skills. The arbitration has to happen at install time, by you.
 
 | Tier | Skills installed | Add |
 |---|---|---|
-| Pro | 7 | `frontend-design` |
-| Max | 9 | `frontend-design` + `emil-design-eng` |
-| Max 20x | 14 | those two, plus at most one system skill |
+| Pro | 8 | `frontend-design` |
+| Max | 10 | `frontend-design` + `emil-design-eng` |
+| Max 20x | 15 | those two, plus at most one system skill |
 
 Four things make this safe, and the repo implements all four:
 

@@ -44,6 +44,8 @@ Adoption procedure: https://github.com/harudayoo/IPTCVD-Pipeline/blob/main/docs/
 - Start any change with the `conductor` agent. It owns phase order; it never
   writes application code.
 - Run exactly one phase per turn. Never skip forward.
+- A small, understood bug with no security, payment, data or dependency impact
+  can use `/fix` instead.
 - Run `/handoff` before ending a session with uncommitted work.
 - Use `/clear` between phases and between unrelated tasks.
 

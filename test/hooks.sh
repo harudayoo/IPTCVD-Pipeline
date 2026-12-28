@@ -852,7 +852,7 @@ DRIFT=0
 for c in $(grep -rhoE '/gate\.sh (advance )?[a-z]+' "$SRC"/templates/skills "$SRC"/templates/agents "$SRC"/templates/tiers 2>/dev/null \
            | sed 's|^/gate\.sh ||; s/^advance //' | sort -u); do
   case "$c" in
-    idle|plan|test|create|verify|document|show|log|advance|scope) ;;
+    idle|plan|test|create|verify|document|show|log|advance|scope|next|fix) ;;
     *) fail "a skill names a gate.sh command that does not exist" "a known subcommand" "'$c'"; DRIFT=1 ;;
   esac
 done
@@ -860,12 +860,92 @@ done
 
 # The phase skills must be ALLOWED to run it, or the instruction is decoration.
 MISSING_TOOL=""
-for f in "$SRC"/templates/skills/phase-*/SKILL.md "$SRC"/templates/skills/feature/SKILL.md; do
+for f in "$SRC"/templates/skills/phase-*/SKILL.md "$SRC"/templates/skills/feature/SKILL.md "$SRC"/templates/skills/fix/SKILL.md; do
   [ -f "$f" ] || continue
   grep -q 'allowed-tools:.*gate\.sh' "$f" || MISSING_TOOL="$MISSING_TOOL $(basename "$(dirname "$f")")"
 done
 [ -z "$MISSING_TOOL" ] && pass "every phase skill may run gate.sh" \
   || fail "every phase skill may run gate.sh" "allowed-tools carries gate.sh" "missing in:$MISSING_TOOL"
+
+# The same for agents. The conductor was told to run gate.sh for every
+# transition with no Bash in its tools, and planner to run layout-map.sh with
+# Bash disallowed. Neither can obey, and nothing reported it.
+NOSHELL=""
+for f in "$SRC"/templates/agents/*.md; do
+  grep -qE 'bash \.claude/scripts/' "$f" || continue
+  grep -qE '^tools:.*\bBash\b' "$f" && ! grep -qE '^disallowedTools:.*\bBash\b' "$f" \
+    || NOSHELL="$NOSHELL $(basename "$f")"
+done
+[ -z "$NOSHELL" ] && pass "every agent told to run a pipeline script has a shell" \
+  || fail "every agent told to run a pipeline script has a shell" "Bash in tools" "missing in:$NOSHELL"
+
+# settings.json denies Edit/Write on gate.json, so telling the model to update
+# it is telling it to fail.
+HAND=$(grep -rlE 'update .\.claude/state/gate\.json|to .approved.|gate\.json. directly' \
+         "$SRC"/templates/skills "$SRC"/templates/agents "$SRC"/templates/tiers 2>/dev/null | xargs -r -n1 basename)
+[ -z "$HAND" ] && pass "nothing tells the model to edit gate.json by hand" \
+  || fail "nothing tells the model to edit gate.json by hand" "no such instruction" "$HAND"
+
+# --------------------------------------------- 15b. the small-fix lane and next
+head_ "15b. gate.sh fix and next"
+GS="bash .claude/scripts/gate.sh"
+FT="$WORK/src/services/lane.test.ts"
+rc_is() {  # rc_is <label> <want> <cmd...>
+  local label="$1" want="$2" got; shift 2
+  "$@" >/dev/null 2>&1; got=$?
+  [ "$got" = "$want" ] && pass "$label" || fail "$label" "exit $want" "exit $got"
+}
+says() {  # says <label> <substring>
+  local out; out=$($GS next 2>&1)
+  grep -qF -- "$2" <<<"$out" && pass "$1" || fail "$1" "$2" "$out"
+}
+P="Dues export drops the currency column"
+fix() { $GS fix --problem "$P" --scope "$1"; }
+$GS idle >/dev/null 2>&1; rm -f .claude/state/gate-log.tsv
+rc_is "fix refuses with no slice open" 1 fix src/services/dues.ts
+$GS test >/dev/null 2>&1
+rc_is "fix refuses without a recorded red" 1 fix src/services/dues.ts
+says  "next asks for the failing test" "test --red-cmd"
+echo '// red' > "$FT"
+printf '#!/usr/bin/env bash\necho "FAIL lane.test.ts"; exit 1\n' > lane-runner.sh
+$GS test --red-cmd "bash lane-runner.sh" >/dev/null 2>&1
+says  "next offers the lane once red is recorded" "fix --problem"
+for bad in "" "src/*" "src/a.ts,src/b.ts,src/c.ts,src/d.ts" "src/migrations/001.ts" \
+           "src/http/AuthController.ts" "src/services/authorize.ts" "src/PaymentService.ts" \
+           "src/models/User.ts" "src/services/dues.ts,src/userRepository.ts"; do
+  rc_is "fix refuses scope '$bad'" 1 fix "$bad"
+done
+rc_is "fix takes no --deps" 1 $GS fix --problem "$P" --scope src/services/dues.ts --deps "a reason long enough"
+g "a refused fix leaves source blocked" "src/services/dues.ts" 2
+rc_is "a file merely named author is not auth" 0 fix src/services/author.ts
+$GS test --red-cmd "bash lane-runner.sh" >/dev/null 2>&1
+rc_is "fix opens on a recorded red and a named file" 0 fix src/services/dues.ts
+g "the named file is open"             "src/services/dues.ts"      0
+g "a file outside the lane is blocked" "src/services/other.ts"     2
+g "the red test is frozen"             "src/services/lane.test.ts" 2
+g "a manifest is blocked in the lane"  "package.json"              2
+rc_is "the lane cannot be widened to a glob"      1 $GS scope "src/services/*"
+rc_is "the lane cannot be widened to auth"        1 $GS scope "src/services/dues.ts,src/auth/x.ts"
+says  "next names the lane and what to turn green" "turn green: bash lane-runner.sh"
+rc_is "the lane cannot reach verify while red"    1 $GS advance verify
+printf '#!/usr/bin/env bash\nexit 0\n' > lane-runner.sh
+rc_is "the lane reaches verify once green"        0 $GS advance verify
+says  "next asks the lane for one review" "one review"
+$GS idle >/dev/null 2>&1
+grep -q "$(printf 'PHASE\tverify')" .claude/state/gate-log.tsv && grep -q "$(printf 'PHASE\tidle')" .claude/state/gate-log.tsv \
+  && pass "each transition is logged" || fail "each transition is logged" "PHASE rows" "$(cat .claude/state/gate-log.tsv)"
+rm -f "$FT" lane-runner.sh
+
+rc_is "a slug cannot climb out of docs/specs" 1 $GS plan --slug ../x
+$GS plan --slug dues-export >/dev/null 2>&1
+says "next names the missing plan" "missing: docs/specs/dues-export/plan.md"
+mkdir -p docs/specs/dues-export
+printf '# Plan\n- **Scope:** `src/services/dues.ts`\n' > docs/specs/dues-export/plan.md
+$GS test >/dev/null 2>&1
+says "the slug survives, and next quotes the plan's scope" 'scope "src/services/dues.ts"'
+$GS idle >/dev/null 2>&1
+grep -q slug .claude/state/gate.json && fail "idle drops the slug" "no slug" "$(cat .claude/state/gate.json)" || pass "idle drops the slug"
+rm -rf docs/specs/dues-export
 
 # ------------------------------------------- 16. --red is evidence, not a sentence
 head_ "16. gate.sh test --red-cmd · evidence, not a claim"

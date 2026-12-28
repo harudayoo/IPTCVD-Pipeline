@@ -1665,7 +1665,7 @@ Review each generated file by hand. The frontmatter is where the cost and safety
 
 ## Phase 4 — Skills (Day 3–4, 3 hours)
 
-Six phase playbooks plus `debate`, `handoff`, `codebase-map`, `design-tokens`, `studio-report`.
+Six phase playbooks plus `fix`, `debate`, `handoff`, `codebase-map`, `design-tokens`, `studio-report`.
 
 Keep each under 500 lines with reference material in sibling files. Set `disable-model-invocation: true` on anything with side effects — `handoff`, `studio-report`, `debate` — so Claude cannot decide on its own to run them.
 

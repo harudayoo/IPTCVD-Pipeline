@@ -30,6 +30,9 @@ CREATE — see "Where findings go" below — not through a source edit made here
 | `perf-a11y-auditor` | Core Web Vitals, axe, keyboard, breakpoints | no UI change |
 | `seo-auditor` | metadata, headings, structured data, crawlability | no public route |
 
+Tell each one which of the others you dispatched. A reviewer that assumes a
+skipped lens is covered leaves a gap nobody reports.
+
 Each returns findings ranked BLOCKER / MAJOR / MINOR, each citing `file:line`
 or an advisory ID, plus evidence paths.
 
@@ -68,6 +71,3 @@ Then close the gate to source:
 ```bash
 bash .claude/scripts/gate.sh advance document
 ```
-
-Then update `.claude/state/gate.json`: append
-`verify` to `approved`.

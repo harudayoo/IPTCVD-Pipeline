@@ -117,7 +117,7 @@ done
 head_ "5. Side-effecting skills are not model-invocable"
 # A skill that writes files or runs a suite must not be something Claude can
 # decide to run on its own.
-for s in feature handoff report studio-report debate ci-scaffold security-audit \
+for s in feature fix handoff report studio-report debate ci-scaffold security-audit \
          phase-idea phase-plan phase-test phase-create phase-verify phase-document; do
   f="templates/skills/$s/SKILL.md"; [ -f "$f" ] || continue
   if grep -q '^disable-model-invocation:[[:space:]]*true' "$f"; then

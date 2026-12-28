@@ -262,8 +262,8 @@ mutate rule-loads-everywhere qa.sh \
 
 mutate readme-count-drift qa.sh \
   README.md \
-  '| **Pro** | 7 | 7 | 7 |' \
-  '| **Pro** | 9 | 7 | 7 |' \
+  '| **Pro** | 7 | 8 | 7 |' \
+  '| **Pro** | 9 | 8 | 7 |' \
   'the README advertises a tier size the manifest contradicts'
 
 # Shipped: bash-gate was added because Edit|Write is not the only way to write a
@@ -372,6 +372,48 @@ mutate skill-cannot-run-gate test/hooks.sh \
   'Bash(bash .claude/scripts/gate.sh *)' \
   'Bash(bash .claude/scripts/nothing.sh *)' \
   'a phase skill is told to run gate.sh but not permitted to'
+
+# Shipped: the conductor owned every gate transition and had no shell to make
+# one with.
+mutate conductor-has-no-shell test/hooks.sh \
+  templates/agents/conductor.md \
+  'tools: Read, Grep, Glob, Bash, Task, TodoWrite, Write, Edit' \
+  'tools: Read, Grep, Glob, Task, TodoWrite, Write, Edit' \
+  'the conductor is told to run gate.sh and given no Bash'
+
+# Shipped: five skills asked for a hand edit of gate.json that settings deny.
+mutate skill-hand-edits-gate test/hooks.sh \
+  templates/skills/phase-idea/SKILL.md \
+  'Stop after this phase. Report what needs my approval.' \
+  'Then append `idea` to `approved` in gate.json. Report what needs my approval.' \
+  'a skill tells the model to edit gate.json, which settings deny'
+
+section "6b. The small-fix lane"
+
+# Not shipped defects: these are the ways the lane would become a way round
+# the plan phase.
+mutate fix-lane-without-red test/hooks.sh \
+  templates/common/scripts/gate.sh \
+  'if [ "$PHASE_WAS" != test ] || [ -z "$RED_CMD" ] || [ "${RED_RC:-0}" = 0 ]; then' \
+  'if false; then' \
+  'the fix lane opens with no recorded failing test'
+
+mutate fix-lane-takes-sensitive test/hooks.sh \
+  templates/common/scripts/gate.sh \
+  "      && why=\"'\$e' looks like security, payment or data-access code\"" \
+  '      && :' \
+  'the fix lane accepts auth, payment and data-access files'
+
+mutate fix-lane-unlimited test/hooks.sh \
+  templates/common/scripts/gate.sh \
+  '[ "$n" -le 3 ] ||' '[ "$n" -le 99 ] ||' \
+  'the fix lane has no size limit'
+
+mutate fix-lane-widened test/hooks.sh \
+  templates/common/scripts/gate.sh \
+  'if [ "$LANE" = fix ]; then lane_fits "$SCOPE" || exit 1; fi' \
+  ':' \
+  'gate.sh scope widens an open fix lane past its limits'
 
 section "7. Profile values that corrupt a hook"
 

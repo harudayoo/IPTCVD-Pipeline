@@ -32,7 +32,9 @@ Writing `{"phase":"create"}` directly sets the phase and **erases** the slice's
 everything correctly — and the error appears one phase later than the mistake.
 
 ```bash
-bash .claude/scripts/gate.sh plan            # phases that keep source blocked
+bash .claude/scripts/gate.sh next            # what is missing, and the next command
+
+bash .claude/scripts/gate.sh plan --slug <slug>   # phases that keep source blocked
 bash .claude/scripts/gate.sh test
 bash .claude/scripts/gate.sh scope "<plan.md's Scope: line>"   # the file map, enforced
 
@@ -61,8 +63,8 @@ The final `idle` matters more than it looks: a gate left open stops guarding
 anything, and the next change — possibly next session — silently skips the plan
 requirement. The Stop hook nudges, and CI fails if it is ever committed open.
 
-The slug and approved list are still recorded in `.claude/state/gate.json`
-alongside these; only the `phase` field and the notes belong to `gate.sh`.
+Never edit `.claude/state/gate.json` yourself: the settings deny it. `gate.sh`
+holds the slice's name and notes, and logs every transition.
 
 
 ## Delegation briefing template
@@ -76,6 +78,10 @@ Every delegation must include:
     CONTEXT YOU NEED: <3-6 bullets, including file paths already discovered>
     DONE MEANS: <the artifact path that must exist>
     DO NOT: <2-3 things that would make this a rejected result>
+
+Before dispatching the plan phase, run
+`bash .claude/scripts/layout-map.sh --check` and regenerate the map if it says
+stale. The planning agent reads it and has no shell to check it with.
 
 The CONTEXT line matters most. Every file path handed over is a search the
 subagent does not have to run.
