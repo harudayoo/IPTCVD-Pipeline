@@ -461,6 +461,16 @@ mutate approval-from-a-change-request test/approvals.sh \
   '([.!]?[[:space:]]*|:[[:space:]]*(.+))$ ]]; then' '([.!,]?[[:space:]]*|[:,][[:space:]]*(.+))$ ]]; then' \
   '"approved, but ..." is recorded as an approval'
 
+mutate approval-lost-in-editor test/approvals.sh \
+  templates/common/hooks/prompt-context.sh \
+  'prompt=$(typed_text "$(json_field "$INPUT" prompt)")' 'prompt=$(json_field "$INPUT" prompt)' \
+  'an approval typed in VS Code is ignored because a file is open'
+
+mutate approval-from-selected-text test/approvals.sh \
+  templates/common/hooks/prompt-context.sh \
+  'b="${s##*</ide_selection>}"' 'b="${s#*</ide_selection>}"' \
+  'text inside a selected file is recorded as the user approving'
+
 mutate approval-hook-callable test/approvals.sh \
   templates/common/hooks/bash-gate.sh \
   'forged-approval
