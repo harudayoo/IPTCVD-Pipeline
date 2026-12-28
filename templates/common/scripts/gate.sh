@@ -448,8 +448,8 @@ case "$CMD" in
       plan)
         need plan.md; need critique.md
         [ -n "$SD" ] || echo "note: no slug on record -- $GS plan --slug <slug> lets this check the artifacts."
-        ask plan
-        echo "next: once the plan is approved:  $GS test" ;;
+        if [ -n "$SD" ] && ! ask plan; then echo "next: $GS test"
+        else echo "next: once the plan is approved:  $GS test"; fi ;;
       test)
         PSCOPE=""
         [ -n "$SD" ] && [ -f "$SD/plan.md" ] \
@@ -482,8 +482,8 @@ case "$CMD" in
             echo "risk: ${RISK//,/, }   (evidence and questions: $(studio_script_cmd risk.sh))"
             unanswered | sed 's/^/missing: risk answer, /'
           fi
-          ask verify
-          echo "next: once approved with zero BLOCKERs:  $GS advance document"
+          ask verify && echo "next: once approved with zero BLOCKERs:  $GS advance document" \
+            || echo "next: with zero BLOCKERs:  $GS advance document"
         fi
         echo "  findings to fix:  $GS advance create" ;;
       document)

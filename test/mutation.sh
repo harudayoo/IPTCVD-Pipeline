@@ -29,7 +29,7 @@
 # file that costs CI time and buys nothing.
 #
 # Every mutation below is a real regression, not an invented one, except in 6b
-# to 6e: those guard new gates by removing them. The comment on each says what
+# to 6f: those guard new gates by removing them. The comment on each says what
 # shipped, or what would.
 #
 # THREE outcomes, and the third is the one people get wrong:
@@ -526,6 +526,23 @@ mutate outcome-double-counted test/outcomes.sh \
   {' 'LC_ALL=C sort "$F" | awk -F'"'\\t' '"'
   {' \
   'a row kept by both sides of a merge is counted twice'
+
+section "6f. What the first live run found"
+
+mutate claude-md-keeps-guesses test/integration.sh \
+  configure.sh \
+  'refresh_claude_md "$TARGET/CLAUDE.md"' ':' \
+  'Claude is told the build command is NEEDS_REVIEW after it was confirmed'
+
+mutate verify-pollutes-log test/integration.sh \
+  verify.sh \
+  "trap 'restore; unlog' EXIT" 'trap restore EXIT' \
+  'the self-test is reported as somebody hitting the gate'
+
+mutate next-asks-again test/approvals.sh \
+  templates/common/scripts/gate.sh \
+  'if [ -n "$SD" ] && ! ask plan; then' 'if ask plan; false; then' \
+  'next still waits for an approval it already has'
 
 section "7. Profile values that corrupt a hook"
 

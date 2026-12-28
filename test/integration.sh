@@ -409,6 +409,31 @@ grep -q 'studio:frontend-direction' "$d/CLAUDE.md" && no "no-UI: direction block
 ls "$d"/*.studio.bak >/dev/null 2>&1 && no "no-UI: left a .studio.bak file" || ok "no-UI: no stray backup files"
 $S/verify.sh --target "$d" >/dev/null 2>&1 && ok "no-UI: verify passes (pruned items are SKIPs)" || no "no-UI: verify failed"
 
+# --------------------------------------------- CLAUDE.md follows the profile
+hd "I1. verify.sh leaves the project's log as it found it"
+L="$d/.claude/state/gate-log.tsv"; printf '2026-01-01T00:00:00Z\tgate-check\tBLOCK\tidle\tsrc/probe.ts\tmine\n' > "$L"; cp "$L" "$W/log.before"
+$S/verify.sh --target "$d" >/dev/null 2>&1
+cmp -s "$L" "$W/log.before" && ok "its probes are not counted as real refusals" || no "its probes are not counted as real refusals"
+hd "I2. CLAUDE.md says what the profile says"
+d="$W/cmd"; mk "$d" go
+$S/install.sh --plan max20x --target "$d" >/dev/null 2>&1
+echo '- Dev: a line of mine, `make up` first' >> "$d/CLAUDE.md"
+fill "$d"; setf() { awk -v k="| $2 |" -v v="$3" 'index($0, k) == 1 { print k " " v " | |"; next } { print }' "$1" > "$1.t" && mv "$1.t" "$1"; }
+PF="$d/docs/setup/PROFILE.md"
+setf "$PF" "Build command" '`make a && make b`'; setf "$PF" "Design token file" 'src/t.css'
+$S/configure.sh --target "$d" >/dev/null 2>&1
+grep -q NEEDS_REVIEW "$d/CLAUDE.md" && no "a confirmed command still reads NEEDS_REVIEW" || ok "confirmed commands reach CLAUDE.md"
+grep -qF -- '- Build: `make a && make b`   Dependency audit: `true`' "$d/CLAUDE.md" && ok "with & kept as it is" || no "with & kept as it is"
+grep -qF -- '- Design tokens: `src/t.css` ' "$d/CLAUDE.md" && ok "and the text after a value kept" || no "and the text after a value kept"
+setf "$PF" "Build command" '`make c`'; $S/configure.sh --target "$d" --dry-run >/dev/null 2>&1
+grep -qF 'make a && make b' "$d/CLAUDE.md" && ok "--dry-run leaves it alone" || no "--dry-run leaves it alone"
+$S/configure.sh --target "$d" >/dev/null 2>&1
+grep -qF -- '- Build: `make c` ' "$d/CLAUDE.md" && ok "a later profile change reaches it too" || no "a later profile change reaches it too"
+grep -qF 'a line of mine, `make up` first' "$d/CLAUDE.md" && ok "a line somebody wrote is untouched" || no "a line somebody wrote is untouched"
+printf '# Mine\n- Dev: `make dev`\n- Source: `lib`\n' > "$d/CLAUDE.md"; cp "$d/CLAUDE.md" "$W/mine.md"
+$S/configure.sh --target "$d" >/dev/null 2>&1
+cmp -s "$d/CLAUDE.md" "$W/mine.md" && ok "and so is a CLAUDE.md that is not ours" || no "and so is a CLAUDE.md that is not ours"
+
 # ---------------------------------------------------------------- reports
 hd "J. Report scripts run standalone"
 d="$W/node"

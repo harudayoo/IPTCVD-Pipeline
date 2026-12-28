@@ -602,6 +602,37 @@ chmod +x "$TARGET/.claude/hooks/"*.sh 2>/dev/null || true
 subst "$TARGET/CLAUDE.md"
 subst "$TARGET/CLAUDE.studio.md"
 
+# install.sh renders CLAUDE.md with what it GUESSED, before the profile is
+# confirmed, so there is no placeholder left for subst and the guesses stayed.
+# Claude reads that file every session: it was told the build command is
+# NEEDS_REVIEW after somebody had filled it in. Rewrite the generated lines
+# from the profile on every run. A CLAUDE.md that is not ours has no
+# "- Test: `..`   Single: `..`" line, and is left alone.
+refresh_claude_md() {
+  local f="$1"
+  [ -f "$f" ] || return 0
+  grep -qE '^- Test: `[^`]*`   Single: `[^`]*`$' "$f" || return 0
+  DEV="$DEV_COMMAND" TST="$TEST_COMMAND" ONE="$SINGLE_TEST_COMMAND" FMT="$FORMAT_COMMAND" \
+  TYP="$TYPECHECK_COMMAND" BLD="$BUILD_COMMAND" AUD="$DEPENDENCY_AUDIT_COMMAND" \
+  SRC_R="$SOURCE_ROOTS" FE="$FRONTEND_ROOT" TR="$TEST_ROOT" TOK="$TOKEN_FILE" awk '
+    function q(k) { return "`" ENVIRON[k] "`" }
+    /^- Dev: `[^`]*`$/                                { print "- Dev: " q("DEV"); next }
+    /^- Test: `[^`]*`   Single: `[^`]*`$/             { print "- Test: " q("TST") "   Single: " q("ONE"); next }
+    /^- Lint\/format: `[^`]*`   Types: `[^`]*`$/      { print "- Lint/format: " q("FMT") "   Types: " q("TYP"); next }
+    /^- Build: `[^`]*`   Dependency audit: `[^`]*`$/  { print "- Build: " q("BLD") "   Dependency audit: " q("AUD"); next }
+    /^- Source: `[^`]*`$/                             { print "- Source: " q("SRC_R"); next }
+    /^- Front-end: `[^`]*`$/                          { print "- Front-end: " q("FE"); next }
+    /^- Tests: `[^`]*`$/                              { print "- Tests: " q("TR"); next }
+    /^- Design tokens: `[^`]*`/                       { match($0, /`[^`]*`/); print "- Design tokens: " q("TOK") substr($0, RSTART + RLENGTH); next }
+    { print }' "$f" > "$f.studio.tmp" || { rm -f "$f.studio.tmp"; return 1; }
+  if cmp -s "$f" "$f.studio.tmp"; then rm -f "$f.studio.tmp"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then c_dim "  would refresh the commands in ${f#$TARGET/}"
+  else cat "$f.studio.tmp" > "$f"; c_dim "  refreshed the commands in ${f#$TARGET/}"; fi
+  rm -f "$f.studio.tmp"
+}
+refresh_claude_md "$TARGET/CLAUDE.md"
+refresh_claude_md "$TARGET/CLAUDE.studio.md"
+
 # Doc map: source area -> the doc that is supposed to describe it. The audit
 # script reads this to compute staleness. Extend it as the project grows.
 if [ "$DRY_RUN" = 0 ]; then

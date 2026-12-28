@@ -288,6 +288,9 @@ quietly.
 profile says the project has no UI. On Pro that is three files; on Max 20x it is
 eleven.
 
+Run it again whenever you change the profile. It also refreshes the command and
+layout lines it generated in `CLAUDE.md`; lines you wrote are left alone.
+
 ---
 
 ## Verifying the install
