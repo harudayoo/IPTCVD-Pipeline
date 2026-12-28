@@ -74,6 +74,15 @@ set_gate() { printf '%s\n' "$1" > "$GATE"; }
 # arrives as the hook will really see it.
 esc_json() { printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'; }
 
+# filter_declines <payload>: filter-output exited 0 AND answered {} (no rewrite).
+# Captured, not piped into `grep -q`: under pipefail that pipe is a race
+# (SC2337), and capturing keeps the exit status as half of the assertion.
+filter_declines() {
+  local out rc
+  out=$(printf '%s' "$1" | bash .claude/hooks/filter-output.sh 2>/dev/null); rc=$?
+  [ "$rc" = 0 ] && grep -q '^{}$' <<<"$out"
+}
+
 # g <label> <path> <want-exit>
 g() {
   local label="$1" path="$2" want="$3" got
@@ -259,10 +268,10 @@ RC=$?
 [ -n "$OUT" ] && pass "a passing run still returns its verdict line" \
               || fail "a passing run still returns its verdict line" "some output" "(empty)"
 
-printf '{"tool_input":{"command":"ls -la"}}' | bash .claude/hooks/filter-output.sh 2>/dev/null \
-  | grep -q '^{}$' && pass "ignores unrelated commands" || fail "ignores unrelated commands" "{}" "other"
-printf '{"tool_input":{"command":"npm test | tee out.txt"}}' | bash .claude/hooks/filter-output.sh 2>/dev/null \
-  | grep -q '^{}$' && pass "leaves an already-piped command alone" || fail "leaves an already-piped command alone" "{}" "other"
+filter_declines '{"tool_input":{"command":"ls -la"}}' \
+  && pass "ignores unrelated commands" || fail "ignores unrelated commands" "{}" "other"
+filter_declines '{"tool_input":{"command":"npm test | tee out.txt"}}' \
+  && pass "leaves an already-piped command alone" || fail "leaves an already-piped command alone" "{}" "other"
 
 # The saving this hook exists for was, until now, the one number in the repo
 # with no instrument on it: verify.sh checked that `updatedInput` appeared in
@@ -360,8 +369,7 @@ done
 for c in "sed -i 's/x/y/' src/services/dues.ts" "cat > src/services/new.ts" "npm i left-pad" \
          "npm test && sed -i 's/x/y/' src/services/dues.ts" \
          "sed -i 's/x/y/' src/services/dues.ts && npm test"; do
-  printf '{"tool_input":{"command":"%s"}}' "$(esc_json "$c")" \
-    | bash .claude/hooks/filter-output.sh 2>/dev/null | grep -q '^{}$' \
+  filter_declines "$(printf '{"tool_input":{"command":"%s"}}' "$(esc_json "$c")")" \
     && pass "filter-output declines '$c'" \
     || fail "filter-output declines '$c'" "{}" "a rewrite of a gated command"
 done
@@ -605,8 +613,7 @@ for c in "npm test && git push --force origin main" \
          "npm test & rm -rf src" \
          'npm test $(rm -rf src)' \
          "npm test \`touch src/x\`"; do
-  printf '{"tool_input":{"command":"%s"}}' "$(esc_json "$c")" \
-    | bash .claude/hooks/filter-output.sh 2>/dev/null | grep -q '^{}$' \
+  filter_declines "$(printf '{"tool_input":{"command":"%s"}}' "$(esc_json "$c")")" \
     && pass "filter-output declines '$c'" \
     || fail "filter-output declines '$c'" "{}" "a rewrite with allow"
 done
@@ -759,7 +766,7 @@ if [ -f .claude/scripts/gate.sh ]; then
     out=$(bash .claude/scripts/gate.sh create "$@" 2>&1)
     if bash .claude/scripts/gate.sh create "$@" >/dev/null 2>&1; then
       fail "$label" "exit 1" "exit 0"
-    elif printf '%s' "$out" | grep -qi 'missing'; then
+    elif grep -qi 'missing' <<<"$out"; then
       pass "$label"
     else
       fail "$label" "a message naming the missing flag" "$(printf '%s' "$out" | head -1)"
