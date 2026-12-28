@@ -45,7 +45,8 @@ bash .claude/scripts/gate.sh create \
   --problem "<what breaks, and what is out of scope>" \
   --red     "<the test that fails NOW, with its failure line, or n/a: why>" \
   [--reuse "<reuse X / extend X / new because X cannot Y>"] \
-  [--deps  "<what you checked first, and why it does not cover this>"]
+  [--deps  "<what you checked first, and why it does not cover this>"] \
+  [--found-by client|production|qa|developer --from <slug|before|unknown>]   # bug fixes
 
 bash .claude/scripts/gate.sh advance verify  # carries the notes forward
 bash .claude/scripts/gate.sh advance document

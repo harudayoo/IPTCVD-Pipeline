@@ -312,7 +312,7 @@ Then, inside Claude Code:
 /context     # pre-prompt total should sit under ~15% of the window
 ```
 
-### Ten test layers
+### Eleven test layers
 
 | Script | Checks | Run it |
 |---|---|---|
@@ -322,6 +322,7 @@ Then, inside Claude Code:
 | `./test/ratchet.sh` | that the ratchet **ratchets** — shrink allowed, growth refused, new crossings refused | after touching the ratchet |
 | `./test/risk.sh` | that a risky diff is **seen** and has to be answered for — each area, the look-alikes, commits made mid-slice, the `/fix` lane | after touching `risk.sh` or `gate.sh` |
 | `./test/approvals.sh` | that only the **user** can approve — what counts, what the gate needs, and the ways to forge one | after touching `prompt-context`, `gate.sh` or `bash-audit` |
+| `./test/outcomes.sh` | that escaped bugs are counted **honestly** — one row per closed slice, what a fix must say, the sums | after touching `outcomes.sh` or `gate.sh` |
 | `./test/coverage.sh` | that the coverage gate reads the **total** — five runners' real output, each with a per-unit decoy above it | after touching the coverage gate |
 | `./test/mutation.sh` | that the suites above can **fail** — every shipped defect put back, one at a time | after adding or changing an assertion |
 | `./qa.sh` | the **templates** — frontmatter, manifest integrity, placeholder coverage, guard hygiene, docs drift | before changing this repo, and in CI |
@@ -401,12 +402,12 @@ placeholder nothing substitutes leaves a hook inert forever.
 ├── hooks/           gate-check, bash-gate, bash-audit, filter-output, post-edit,
 │                    doc-check, session-log, prompt-context
 ├── scripts/         gate.sh, hook-integrity.sh, ratchet.sh, coverage-gate.sh,
-│                    layout-map.sh, risk.sh, savings.sh
+│                    layout-map.sh, risk.sh, outcomes.sh, savings.sh
 ├── agent-memory/    committed — this is the institutional memory
 ├── workflows/       Max 20x only
 └── state/           gate.json, studio.json, doc-map.json, hooks.sha256,
-                     gate-log.tsv, approvals.tsv, size-baseline.tsv,
-                     coverage-floor.txt
+                     gate-log.tsv, approvals.tsv, outcomes.tsv,
+                     size-baseline.tsv, coverage-floor.txt
 docs/
 ├── setup/           PROFILE.md
 ├── adr/             TEMPLATE.md
@@ -804,6 +805,40 @@ Blocks flat and high means the gate is in the wrong place. Source edits with
 found yet — and that last line is the one worth watching, because it is the only
 signal that separates "the pipeline is followed" from "the pipeline is inert".
 
+### Whether it is working is another one
+
+```bash
+bash .claude/scripts/outcomes.sh
+```
+
+```
+month     shipped   first time   escaped  internal     older
+2026-11        12          67%         3         1         2
+2026-12        14          79%         1         2         0
+
+escaped per 10 shipped: 1.5  (4 of 26)
+
+Where the escaped ones came from:
+  phase that missed it   review (3), test (1)
+  sensitive area         data-access (2), auth (1)
+  slice                  dues-export (2), invoice-csv (1)
+  origin unknown         1
+```
+
+**Escaped** means a client or production found it in work that went through
+this pipeline. That is the figure that says whether the gates earn their cost,
+and the phase that missed it says which one to improve.
+
+Nothing extra to fill in. `gate.sh` writes a row when a slice closes, and a bug
+fix has to say who found the bug and what it came from before source opens
+(`--found-by`, `--from`; required by `/fix`, optional on `create`, where the
+gate cannot tell a fix from a feature).
+
+It is only as honest as those answers, and it sees only what was closed through
+the gate: a hotfix made outside a session is not counted, and neither is a
+trivial change that went straight from `create` to `idle`. The example above is
+an illustration, not a result.
+
 ### And so is what the token levers actually did
 
 Two levers here move more tokens than everything else combined, and until
@@ -991,6 +1026,7 @@ use the conductor agent to start: add invoice CSV export
 /fix the export header drops the currency   # → failing test, then it waits for you
 approve fix                                 # → recorded; source opens, fix, one review
 bash .claude/scripts/gate.sh approvals      # → who approved what, when, and has it changed
+bash .claude/scripts/outcomes.sh            # → bugs that escaped, and which phase missed them
 bash .claude/scripts/gate.sh next           # → where am I, what is missing, what do I run
 ```
 

@@ -38,6 +38,7 @@ is for `gate.sh`, `risk.sh`, `layout-map.sh` and read-only `git`, never for chan
    bash .claude/scripts/gate.sh test                 # source stays blocked
    bash .claude/scripts/gate.sh scope "<plan.md's Scope: line>"   # after plan approval
    bash .claude/scripts/gate.sh create --problem "..." --red "..."
+   #   a bug fix adds: --found-by client|production|qa|developer --from <slug|before|unknown>
    bash .claude/scripts/gate.sh advance verify   # carries the notes forward
    bash .claude/scripts/gate.sh idle             # at handoff, always
    ```

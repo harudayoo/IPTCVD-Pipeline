@@ -87,7 +87,7 @@ echo 'test' > src/x.test.ts
 $GS test --red-cmd 'grep -q done src/a.ts || { echo FAIL; false; }' >/dev/null
 has "no file list, nothing to approve" "NOT recorded" "$(say 'approve fix')"
 $GS scope src/a.ts >/dev/null
-F=(bash .claude/scripts/gate.sh fix --problem "Dues export drops the currency column")
+F=(bash .claude/scripts/gate.sh fix --problem "Dues export drops the currency column" --found-by developer --from unknown)
 rc "source stays shut until approved" 1 "${F[@]}"
 say "approve" >/dev/null
 rc "other files than the approved ones are refused" 1 "${F[@]}" --scope src/b.ts

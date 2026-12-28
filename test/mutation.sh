@@ -29,7 +29,7 @@
 # file that costs CI time and buys nothing.
 #
 # Every mutation below is a real regression, not an invented one, except in 6b
-# to 6d: those guard new gates by removing them. The comment on each says what
+# to 6e: those guard new gates by removing them. The comment on each says what
 # shipped, or what would.
 #
 # THREE outcomes, and the third is the one people get wrong:
@@ -472,6 +472,30 @@ mutate approval-audit-blind test/approvals.sh \
   templates/common/hooks/bash-audit.sh \
   '[ "$APPR_BAD" = 0 ] || exit 2' ':' \
   'a shell write to approvals.tsv goes unreported'
+
+section "6e. Outcomes"
+
+mutate outcome-not-recorded test/outcomes.sh \
+  templates/common/scripts/gate.sh \
+  'RISK=$(read_key risk); record_outcome ;;' 'RISK=$(read_key risk) ;;' \
+  'slices close and nothing is counted'
+
+mutate outcome-fix-says-nothing test/outcomes.sh \
+  templates/common/scripts/gate.sh \
+  '    bug_complete required || exit 1' '    :' \
+  'a fix opens without saying who found the bug'
+
+mutate outcome-legacy-counted test/outcomes.sh \
+  templates/common/scripts/outcomes.sh \
+  'else if ($7 == "before") { old[m]++; O++ }' 'else if (0) { }' \
+  'bugs older than the pipeline are held against it'
+
+mutate outcome-double-counted test/outcomes.sh \
+  templates/common/scripts/outcomes.sh \
+  'LC_ALL=C sort -u "$F" | awk -F'"'\\t' '"'
+  {' 'LC_ALL=C sort "$F" | awk -F'"'\\t' '"'
+  {' \
+  'a row kept by both sides of a merge is counted twice'
 
 section "7. Profile values that corrupt a hook"
 

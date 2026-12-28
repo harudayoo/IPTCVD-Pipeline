@@ -903,7 +903,7 @@ says() {  # says <label> <substring>
 P="Dues export drops the currency column"
 say() { printf '{"prompt":"%s"}' "$1" | bash .claude/hooks/prompt-context.sh >/dev/null 2>&1; }
 # The lane as a user walks it: files named, approved, then opened.
-fix() { $GS scope "$1"; say "approve fix"; $GS fix --problem "$P" --scope "$1"; }
+fix() { $GS scope "$1"; say "approve fix"; $GS fix --problem "$P" --scope "$1" --found-by developer --from unknown; }
 $GS idle >/dev/null 2>&1; rm -f .claude/state/gate-log.tsv
 rc_is "fix refuses with no slice open" 1 fix src/services/dues.ts
 $GS test >/dev/null 2>&1
@@ -936,7 +936,7 @@ rc_is "the lane reaches verify once green"        0 $GS advance verify
 says  "next asks the lane for one review" "one review"
 # The approval still stands here, so only the red record can say no: a test that
 # has already gone green is no longer evidence of anything broken.
-rc_is "fix does not reopen on a test that is now green" 1 $GS fix --problem "$P"
+rc_is "fix does not reopen on a test that is now green" 1 $GS fix --problem "$P" --found-by developer --from unknown
 $GS idle >/dev/null 2>&1
 grep -q "$(printf 'PHASE\tverify')" .claude/state/gate-log.tsv && grep -q "$(printf 'PHASE\tidle')" .claude/state/gate-log.tsv \
   && pass "each transition is logged" || fail "each transition is logged" "PHASE rows" "$(cat .claude/state/gate-log.tsv)"

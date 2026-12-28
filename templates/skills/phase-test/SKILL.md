@@ -62,7 +62,8 @@ produced them:
 bash .claude/scripts/gate.sh create \
   --problem "<what breaks, and what is out of scope>" \
   [--reuse  "<reuse X / extend X / new because X cannot Y>"] \
-  [--deps   "<what you checked first, and why it does not cover this>"]
+  [--deps   "<what you checked first, and why it does not cover this>"] \
+  [--found-by client|production|qa|developer --from <slug|before|unknown>]   # bug fixes
 ```
 
 `--red` is filled in automatically from the `test --red-cmd` record above —

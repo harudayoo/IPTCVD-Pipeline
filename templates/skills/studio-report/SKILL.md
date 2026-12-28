@@ -1,7 +1,7 @@
 ---
 description: Generates the monthly codebase structure, documentation inventory and token consumption reports. Use at month end or when asked for a project health report.
 disable-model-invocation: true
-allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/gate.sh approvals*) Bash(bash .claude/scripts/ratchet.sh --list) Read Write
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/gate.sh approvals*) Bash(bash .claude/scripts/outcomes.sh) Bash(bash .claude/scripts/outcomes.sh *) Bash(bash .claude/scripts/ratchet.sh --list) Read Write
 argument-hint: [YYYY-MM]
 ---
 
@@ -18,6 +18,10 @@ interpretation, not counting.
    `bash .claude/scripts/gate.sh approvals` — who approved what. List the month's
    approvals, and any `no-plan-approval` or `closed-unreviewed` row in the log:
    those are changes nobody signed for.
+   Then `bash .claude/scripts/outcomes.sh`, for an **Outcomes** section: how
+   many bugs escaped to a client or production, the trend, and the phase that
+   missed most of them. Name one change to that phase. Repeat its warning about
+   small numbers when it prints one; do not read a trend into them.
 5. `bash .claude/scripts/ratchet.sh --list` — every file over the size bar.
 
 Then read the three JSON outputs and write

@@ -2,7 +2,7 @@
 description: Fixes a small, well-understood bug on a recorded failing test and one review, without the plan phase. Use for a bug confined to one to three files with no security, data or dependency impact.
 disable-model-invocation: true
 argument-hint: [what is broken]
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/risk.sh) Bash(bash .claude/scripts/risk.sh *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(git blame *) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/risk.sh) Bash(bash .claude/scripts/risk.sh *)
 ---
 
 Bug: $ARGUMENTS
@@ -35,7 +35,10 @@ the judgement is still yours, and step 4 checks it.
 
 1. **Diagnose.** Find the cause, not the symptom. Write
    `docs/handoff/<date>-fix-<slug>.md`, a few lines: what breaks, why, the
-   files to change, and what is out of scope.
+   files to change, and what is out of scope. Add where it came from: `git blame`
+   the wrong lines, and match that commit to a `docs/specs/<slug>/`. Use
+   `before` if it is older than the pipeline, `unknown` if you cannot tell. Ask
+   me who found it if I have not said.
 2. **Red.** Write the test that fails for the reported reason, then record it:
 
    ```bash
@@ -50,8 +53,13 @@ the judgement is still yours, and step 4 checks it.
 3. **Fix.**
 
    ```bash
-   bash .claude/scripts/gate.sh fix --problem "<what breaks, and what is out of scope>"
+   bash .claude/scripts/gate.sh fix --problem "<what breaks, and what is out of scope>" \
+     --found-by client|production|qa|developer --from <slug|before|unknown> \
+     [--missed plan|test|review|risk-check]
    ```
+
+   `--missed` is the phase that should have caught it. Leave it out rather than
+   guess: these answers are what `outcomes.sh` reports.
 
    Change only what turns the test green. No refactor on the side. Then run the
    project's full test command once, and:

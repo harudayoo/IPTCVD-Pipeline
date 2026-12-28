@@ -143,6 +143,14 @@ jobs:
       - name: What counts, what the gate needs, and the ways to forge one
         run: bash test/approvals.sh
 
+  outcomes:
+    name: Outcomes · escaped bugs are counted honestly
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: What closes a slice, what a bug fix must say, and the sums
+        run: bash test/outcomes.sh
+
   ratchet:
     name: Ratchet · does it actually ratchet
     runs-on: ubuntu-latest
