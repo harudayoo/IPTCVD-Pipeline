@@ -150,9 +150,37 @@ audit_gate() {
   exit 2
 }
 
+# --- approvals.tsv --------------------------------------------------------
+# No Bash command has any business changing it: prompt-context.sh writes it,
+# between commands. So a change across a Bash call is put back, unless it is
+# now the committed version (a checkout or pull). An approval typed while a
+# long command runs is lost to this; that fails closed, and the message says
+# to type it again. Same residual gap as gate.json above, and one more: a
+# command left running in the background writes after this has looked.
+APPR="$STUDIO_STATE/$STUDIO_APPROVALS"
+APPR_PRE="$STUDIO_STATE/.bash-audit-approvals.pre"
+APPR_BAD=0
+audit_approvals() {
+  local blob
+  [ -f "$APPR_PRE" ] || return 0
+  if [ -f "$APPR" ]; then cmp -s "$APPR" "$APPR_PRE" && return 0
+  else [ -s "$APPR_PRE" ] || return 0; fi
+  if [ "$STUDIO_EXTERNAL" != 1 ] && [ -f "$APPR" ]; then
+    blob=$(git rev-parse -q --verify "HEAD:.claude/state/$STUDIO_APPROVALS" 2>/dev/null) \
+      && [ "$(git hash-object -- "$APPR" 2>/dev/null)" = "$blob" ] && return 0
+  fi
+  if [ -s "$APPR_PRE" ]; then cp "$APPR_PRE" "$APPR"; else rm -f "$APPR"; fi
+  echo "BLOCKED: this Bash command changed .claude/state/$STUDIO_APPROVALS. It has been put" >&2
+  echo "  back. Only the user can approve, by typing it. If they typed an approval while" >&2
+  echo "  this command ran, ask them to send it again." >&2
+  studio_log_gate bash-audit BYPASS - "$APPR" approvals-rewritten
+  APPR_BAD=1
+}
+
 if [ "$MODE" = pre ]; then
   mkdir -p "$STUDIO_STATE" 2>/dev/null || true
   snapshot > "$STAMP" 2>/dev/null || true
+  if [ -f "$APPR" ]; then cp "$APPR" "$APPR_PRE"; else : > "$APPR_PRE"; fi 2>/dev/null || true
   if [ -f "$GATE" ]; then
     cp "$GATE" "$GATE_PRE" 2>/dev/null || true
     studio_gate_sum "$GATE" > "$GATE_PRE_SUM" 2>/dev/null || true
@@ -163,7 +191,9 @@ if [ "$MODE" = pre ]; then
   exit 0
 fi
 
+audit_approvals
 audit_gate
+[ "$APPR_BAD" = 0 ] || exit 2
 
 # --- post: only matters once the phase says source should be untouched ---
 PHASE=""

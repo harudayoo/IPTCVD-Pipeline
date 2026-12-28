@@ -280,7 +280,7 @@ if grep -qE '^### [A-Z][a-z]+ test layers' README.md; then
   nlayers=$(awk '/^### [A-Z][a-z]+ test layers/{f=1;next} f&&/^\| `\.\//{n++} f&&/^$/&&n{print n;exit}' README.md)
   said=$(grep -oE '^### ([A-Z][a-z]+) test layers' README.md | awk '{print tolower($2)}')
   case "$nlayers" in
-    5) want=five ;; 6) want=six ;; 7) want=seven ;; 8) want=eight ;; 9) want=nine ;; *) want="" ;;
+    5) want=five ;; 6) want=six ;; 7) want=seven ;; 8) want=eight ;; 9) want=nine ;; 10) want=ten ;; *) want="" ;;
   esac
   if [ -z "$want" ]; then
     warn "README test-layer heading: $nlayers rows is past the words this check knows"
@@ -394,11 +394,11 @@ done
 for t in templates/tiers/*/settings.json.tmpl; do
   tier="$(basename "$(dirname "$t")")"
   dmiss=""
-  for pat in './.claude/scripts/**' './.claude/state/gate.json' './.claude/settings.local.json'; do
+  for pat in './.claude/scripts/**' './.claude/state/gate.json' './.claude/state/approvals.tsv' './.claude/settings.local.json'; do
     grep -qF "Write($pat)" "$t" || dmiss="$dmiss Write($pat)"
     grep -qF "Edit($pat)" "$t" || dmiss="$dmiss Edit($pat)"
   done
-  [ -z "$dmiss" ] && pass "$tier: permissions.deny covers scripts/, gate.json and settings.local.json" \
+  [ -z "$dmiss" ] && pass "$tier: permissions.deny covers scripts/, gate.json, approvals.tsv and settings.local.json" \
                   || fail "$tier: permissions.deny is missing:$dmiss"
 done
 
@@ -458,6 +458,20 @@ elif [ -f test/risk.sh ]; then
   fi
 else
   fail "test/risk.sh exists"
+fi
+
+# An approval the model could write would be worse than none: it would be
+# shown to a client as a person's decision.
+if [ "$QA_SKIP_SUITES" = 1 ]; then
+  :
+elif [ -f test/approvals.sh ]; then
+  if bash test/approvals.sh >/dev/null 2>&1; then
+    pass "only the user can approve, and the gate needs them to"
+  else
+    fail "test/approvals.sh fails -- run it directly"
+  fi
+else
+  fail "test/approvals.sh exists"
 fi
 
 # A standard with no measurement is a preference. The ratchet is what turns the

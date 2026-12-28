@@ -68,7 +68,8 @@ This phase closes when:
 2. Every MAJOR and MINOR is triaged — fixed, or accepted with a written reason.
 3. Evidence exists for each claim. "Done" is a claim; a passing run, a
    screenshot, or an audit file is evidence.
-4. **You approve it.**
+4. **You approve it**, by sending `approve verify`. The gate refuses to leave VERIFY
+   without it, so finish `verification.md` first.
 
 ## Where findings go
 

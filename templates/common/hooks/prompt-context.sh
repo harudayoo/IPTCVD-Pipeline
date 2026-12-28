@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # UserPromptSubmit: one or two lines in front of every prompt -- the gate phase,
-# and in the external layout, where the pipeline lives.
+# and in the external layout, where the pipeline lives. And the only place an
+# approval is recorded, because this is the only input the model does not write.
 #
 # WHY EVERY PROMPT, not only at session start: the field report this answers
 # was an agent that followed the pipeline, drifted, was told where the pipeline
@@ -21,6 +22,62 @@ SELF="${BASH_SOURCE[0]}"
 # shellcheck source=/dev/null
 . "$(dirname "$SELF")/_guard.sh" 2>/dev/null || exit 0
 studio_locate "$SELF"
-cat >/dev/null 2>&1 || true   # drain the payload; nothing in it is needed
+# Read by studio_log_gate in _guard.sh.
+# shellcheck disable=SC2034
+STUDIO_LOG_STATE="$STUDIO_STATE"
+INPUT=$(cat 2>/dev/null || true)
+
+# "approve", "approve plan", "Approved.", "approve plan: ship it Monday".
+# The WHOLE prompt has to be the approval. "approved, but rename the column" is
+# a change request, and "should I approve plan?" is a question.
+record_approval() {
+  local prompt low what="" note="" phase slug lane gate t target hash who sha dir="$STUDIO_STATE"
+  prompt=$(json_field "$INPUT" prompt)
+  prompt="${prompt%$'\r'}"
+  case "$prompt" in *$'\n'*) return 0 ;; esac
+  low=$(printf '%s' "$prompt" | tr '[:upper:]' '[:lower:]')
+  [[ "$low" =~ ^[[:space:]]*approved?([^a-z]|$) ]] || return 0
+  if [[ "$low" =~ ^[[:space:]]*approved?([[:space:]]+(the[[:space:]]+)?(idea|plan|tests?|create|code|verify|verification|fix))?[[:space:]]*([.!]?[[:space:]]*|:[[:space:]]*(.+))$ ]]; then
+    what="${BASH_REMATCH[3]}"
+    [ -n "${BASH_REMATCH[5]}" ] && note="${prompt#*:}"
+  else
+    echo "Approval NOT recorded: the message says more than the approval. Tell the user: to approve, send only  approve <idea|plan|test|create|verify|fix>  (a note may follow a colon)."
+    return 0
+  fi
+  case "$what" in tests) what="test" ;; code) what=create ;; verification) what=verify ;; esac
+
+  gate=$(cat "$dir/gate.json" 2>/dev/null) || gate=""
+  phase=$(studio_gate_phase "$dir/gate.json")
+  slug=$(json_field "$gate" slug); lane=$(json_field "$gate" lane)
+  if [ -z "$what" ]; then
+    case "$phase" in
+      plan)   what=plan; [ -n "$(studio_approval_target plan "$slug")" ] || what=idea ;;
+      test)   if [ -n "$slug" ]; then what="test"; else what=fix; fi ;;
+      create) if [ "$lane" = fix ]; then what=fix; else what=create; fi ;;
+      verify) what=verify ;;
+      *) echo "Approval NOT recorded: no slice is waiting for one (phase: $phase)."; return 0 ;;
+    esac
+  fi
+  [ "$what" = fix ] && slug=""
+  t=$(studio_approval_target "$what" "$slug")
+  if [ -z "$t" ]; then
+    echo "Approval NOT recorded: there is no $what artifact on disk to approve${slug:+ for slice $slug}. Say what is missing; run  $(studio_script_cmd gate.sh) next"
+    return 0
+  fi
+  target="${t%$'\t'*}"; hash="${t##*$'\t'}"
+  who=$(cd "$STUDIO_PROJECT" 2>/dev/null && printf '%s <%s>' "$(git config user.name)" "$(git config user.email)")
+  [ "$who" != " <>" ] || who="unidentified (git user.name is not set)"
+  sha=$(cd "$STUDIO_PROJECT" 2>/dev/null && git rev-parse -q --verify HEAD 2>/dev/null) || sha="-"
+  note=$(printf '%s' "$note" | tr '\t\r' '  ' | sed 's/^ *//' | cut -c1-300)
+  if printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+       "$(printf '%s' "$who" | tr '\t' ' ')" "${slug:--}" "$what" "$target" "$hash" "$sha" "$note" \
+       >> "$dir/$STUDIO_APPROVALS" 2>/dev/null; then
+    echo "Approval recorded: $what (${target}) by $who. It covers that content exactly: do not edit it now, or it needs approving again."
+    studio_log_gate prompt-context APPROVE "$phase" "${slug:--}" "$what"
+  else
+    echo "Approval NOT recorded: could not write $dir/$STUDIO_APPROVALS. Tell the user."
+  fi
+}
+record_approval 2>/dev/null || true
 studio_brief "$(studio_gate_phase "$STUDIO_STATE/gate.json")" 2>/dev/null || true
 exit 0

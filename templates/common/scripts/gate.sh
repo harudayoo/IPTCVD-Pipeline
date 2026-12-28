@@ -32,9 +32,9 @@
 #   bash .claude/scripts/gate.sh plan --slug dues-export
 #     # names the slice; docs/specs/<slug>/ is where `next` looks for artifacts
 #
-#   bash .claude/scripts/gate.sh fix --problem "..." --scope "src/services/dues.ts"
-#     # the small-fix lane (/fix): opens source on a RECORDED red test and at
-#     # most three exact paths: no globs, no migrations, nothing named like auth,
+#   bash .claude/scripts/gate.sh fix --problem "..."
+#     # the small-fix lane (/fix): opens source on a RECORDED red test, the
+#     # user's approval, and the files already named with `scope`, at most three exact paths: no globs, no migrations, nothing named like auth,
 #     # payment or data-access code. No plan phase. Anything else is refused.
 #
 #   bash .claude/scripts/gate.sh advance verify   # next phase, SAME notes --
@@ -47,6 +47,14 @@
 #                                          # is blocked again
 #   bash .claude/scripts/gate.sh show      # what is on record right now
 #   bash .claude/scripts/gate.sh log       # the decision history
+#   bash .claude/scripts/gate.sh approvals [slug]   # who approved what, when,
+#                                          # and whether it has changed since
+#
+# There is no command that approves. Only the user can, by sending the message
+# `approve plan` (or verify, fix, idea, test, create); prompt-context.sh records
+# it. A named slice needs its plan approved to leave PLAN and to open source,
+# and its verification approved to leave VERIFY. /fix needs its red test and
+# file list approved. An edit after approval needs a new one.
 #
 # Use `advance` for every transition INSIDE a slice. A phase change is not a new
 # plan. Writing the phase by hand -- which is what "update gate.json: set phase
@@ -171,7 +179,7 @@ seal_gate() { studio_gate_sum "$GATE" > "$STUDIO_GATE_SEAL" 2>/dev/null || true;
 # log_phase <new> -- one row per transition. This replaces an `approved` list
 # the skills asked the agent to append to gate.json by hand: settings deny that
 # edit, the next write_gate dropped it, and nothing ever read it. A row says
-# the transition was made and when; it cannot prove a human approved it.
+# the transition was made and when. Who approved it is approvals.tsv.
 log_phase() { studio_log_gate gate.sh PHASE "$1" "${SLUG:--}" "from=${PHASE_WAS:-idle}"; }
 
 # lane_fits <scope> -- the small-fix lane's size limit. Checked here and not
@@ -265,6 +273,33 @@ risk_settled() {
   return 1
 }
 
+# need_approval <what> -- refuses unless the user approved the artifact as it
+# stands now. A slice with no name has no artifact to approve, so it passes
+# here; `create` puts that on record.
+need_approval() {
+  local what="$1" slug="$SLUG" state
+  [ "$what" = fix ] && slug=""
+  [ "$what" = fix ] || [ -n "$slug" ] || return 0
+  state=$(studio_approval_state "$what" "$slug")
+  [ "$state" = current ] && return 0
+  if [ "$state" = changed ]; then
+    echo "refusing: the $what${slug:+ of '$slug'} changed after the user approved it." >&2
+  else
+    echo "refusing: the user has not approved the $what${slug:+ of '$slug'}." >&2
+  fi
+  echo "  Show it to them and ask them to send exactly:  approve $what" >&2
+  studio_log_gate gate.sh BLOCK "${PHASE_WAS:-idle}" "${slug:--}" "approval-$state: $what"
+  return 1
+}
+
+# leaving_verify -- every way out of VERIFY that is not `idle`. The plan is
+# checked again: one edited after approval is not the plan that was approved.
+leaving_verify() {
+  risk_settled || return 1
+  need_approval verify || return 1
+  case "$(studio_approval_state plan "$SLUG")" in changed) need_approval plan || return 1 ;; esac
+}
+
 CMD="${1:-show}"
 [ $# -gt 0 ] && shift
 PHASE_WAS=""; SLUG=""; LANE=""; BASE=""; RISK=""
@@ -276,14 +311,33 @@ case "$PHASE_WAS" in ""|idle) BASE="" ;; esac
   plan|test|create|verify|advance) BASE=$(git rev-parse -q --verify HEAD 2>/dev/null) || BASE="" ;;
 esac
 
+# Out of PLAN by any door that leads towards source.
+if [ "$PHASE_WAS" = plan ]; then
+  case "$CMD ${1:-}" in
+    test*|create*|verify*|"advance test"|"advance create"|"advance verify") need_approval plan || exit 1 ;;
+  esac
+fi
+
 case "$CMD" in
+  approvals)
+    LOG="$STUDIO_STATE/$STUDIO_APPROVALS"
+    [ -s "$LOG" ] || { echo "no approvals recorded yet"; exit 0; }
+    while IFS=$'\t' read -r ts who slice what target hash sha note; do
+      [ -z "${1:-}" ] || [ "$1" = "$slice" ] || continue
+      now=$(studio_approval_target "$what" "$([ "$slice" = - ] || printf '%s' "$slice")"); st="changed since"
+      [ "${now##*$'\t'}" = "$hash" ] && st="unchanged"
+      [ "$what" = fix ] && st="at commit $(printf '%.7s' "$sha")"
+      printf '%s  %-7s %-20s %s\n    %s (%s)%s\n' "$ts" "$what" "$slice" "$who" "$target" "$st" "${note:+  note: $note}"
+    done < "$LOG"
+    ;;
+
   idle|plan|document)
     if [ "$CMD" = plan ] && [ $# -gt 0 ]; then
       [ "$1" = "--slug" ] || { echo "unknown flag: $1" >&2; usage >&2; exit 1; }
       valid_slug "${2:-}" || exit 1
       SLUG="$2"
     fi
-    if [ "$CMD" = document ]; then risk_settled || exit 1; fi
+    if [ "$CMD" = document ]; then leaving_verify || exit 1; fi
     # idle is never refused: unfinished work has to be able to stop. But a
     # risky diff leaving unreviewed is said out loud and put on record.
     if [ "$CMD" = idle ]; then
@@ -314,11 +368,14 @@ case "$CMD" in
     PH="${PHASE_WAS:-idle}"
     SD=""; [ -n "$SLUG" ] && SD="$STUDIO_HOME/docs/specs/$SLUG"
     echo "phase: $PH${SLUG:+   slice: $SLUG}${LANE:+   lane: $LANE}"
+    # ask <what> -- the user's move, when it is theirs
+    ask() { [ -n "$SD" ] && [ "$(studio_approval_state "$1" "$SLUG")" != current ] && echo "waiting for the user to send:  approve $1"; }
     need() { [ -z "$SD" ] || [ -s "$SD/$1" ] || echo "missing: docs/specs/$SLUG/$1"; }
     case "$PH" in
       plan)
         need plan.md; need critique.md
         [ -n "$SD" ] || echo "note: no slug on record -- $GS plan --slug <slug> lets this check the artifacts."
+        ask plan
         echo "next: once the plan is approved:  $GS test" ;;
       test)
         PSCOPE=""
@@ -334,7 +391,10 @@ case "$CMD" in
           echo "next: once approved:  $GS create --problem \"<what breaks, and what is out of scope>\""
         else
           echo "next: once approved:  $GS create --problem \"<what breaks, and what is out of scope>\""
-          echo "  or, for a small fix:  $GS fix --problem \"<what breaks>\" --scope \"<up to 3 exact files>\""
+          echo "  or, for a small fix:"
+          [ -n "$SCOPE" ] || echo "    $GS scope \"<up to 3 exact files>\""
+          [ "$(studio_approval_state fix "")" = current ] || echo "    then the user sends:  approve fix"
+          echo "    $GS fix --problem \"<what breaks>\""
         fi ;;
       create)
         [ "$LANE" = fix ] || need evidence/tests-green.txt
@@ -349,6 +409,7 @@ case "$CMD" in
             echo "risk: ${RISK//,/, }   (evidence and questions: $(studio_script_cmd risk.sh))"
             unanswered | sed 's/^/missing: risk answer, /'
           fi
+          ask verify
           echo "next: once approved with zero BLOCKERs:  $GS advance document"
         fi
         echo "  findings to fix:  $GS advance create" ;;
@@ -361,11 +422,11 @@ case "$CMD" in
 
   fix)
     if [ -f "$GATE" ]; then read_all_keys; else RED_CMD=""; RED_RC=""; fi
-    PROBLEM=""; SCOPE=""; REUSE=""; DEPS=""
+    PROBLEM=""; REUSE=""; DEPS=""; WANT=""
     while [ $# -gt 0 ]; do
       case "$1" in
         --problem) shift; PROBLEM="${1:-}" ;;
-        --scope)   shift; SCOPE="${1:-}" ;;
+        --scope)   shift; WANT="${1:-}" ;;
         *) echo "unknown flag: $1 (the fix lane takes --problem and --scope only)" >&2; exit 1 ;;
       esac
       [ $# -gt 0 ] && shift
@@ -377,7 +438,13 @@ case "$CMD" in
       echo "    $(studio_script_cmd gate.sh) test --red-cmd \"<the failing test command>\"" >&2
       exit 1
     fi
-    lane_fits "$SCOPE" || exit 1
+    lane_fits "${WANT:-${SCOPE:-}}" || exit 1
+    if [ -z "$SCOPE" ] || [ "${WANT:-$SCOPE}" != "$SCOPE" ]; then
+      echo "refusing: record the files before asking for approval, so it covers them:" >&2
+      echo "    $(studio_script_cmd gate.sh) scope \"${WANT:-<up to 3 exact files>}\"" >&2
+      exit 1
+    fi
+    need_approval fix || exit 1
     RED="recorded: \`$RED_CMD\` exited $RED_RC ($RED_AT)"
     studio_validate_notes "$PROBLEM" "$RED" "" "" || exit 1
     LANE=fix
@@ -519,6 +586,9 @@ EOF
     fi
     PHASE_NOW=$(read_key phase); [ -n "$PHASE_NOW" ] || PHASE_NOW=idle
     read_all_keys
+    # The file map is part of the plan. Widening it means amending the plan,
+    # and an amended plan is one the user has not approved yet.
+    case "$PHASE_NOW" in test|create) need_approval plan || exit 1 ;; esac
     OLDSCOPE="$SCOPE"
     SCOPE="$NEWSCOPE"
     if [ "$LANE" = fix ]; then lane_fits "$SCOPE" || exit 1; fi
@@ -556,7 +626,9 @@ EOF
     fi
 
     read_all_keys
-    [ -n "$NEWSLUG" ] && SLUG="$NEWSLUG"
+    # Kept even if the move is refused below: the user can only approve the
+    # artifacts of a slice that has a name.
+    if [ -n "$NEWSLUG" ]; then SLUG="$NEWSLUG"; write_gate "${PHASE_WAS:-idle}"; fi
 
     # Advancing INTO a source-writing phase still requires the answers, and
     # requires them to clear the same floor `create`/`verify` enforce below --
@@ -622,6 +694,8 @@ EOF
 
     case "$NEXT" in
       verify)
+        # A file added to an open fix lane was not in what the user approved.
+        if [ "$LANE" = fix ]; then need_approval fix || exit 1; fi
         find_risk || exit 1
         if [ -n "$RISK" ] && [ "$LANE" = fix ]; then
           echo "refusing: this fix touches ${RISK//,/, }, which the small-fix lane does not cover." >&2
@@ -631,7 +705,7 @@ EOF
           studio_log_gate gate.sh BLOCK create lane:fix "risk: $RISK"
           exit 1
         fi ;;
-      document) risk_settled || exit 1 ;;
+      document) leaving_verify || exit 1 ;;
     esac
 
     log_phase "$NEXT"
@@ -713,6 +787,7 @@ EOF
       exit 1
     fi
 
+    need_approval plan || exit 1
     mkdir -p "$(dirname "$GATE")"
     write_gate "$CMD"
     echo "gate: $CMD — source edits unblocked. Reset at handoff: $(studio_script_cmd gate.sh) idle"
@@ -731,6 +806,9 @@ EOF
       *)     RED_KIND=red-manual ;;
     esac
     studio_log_gate gate.sh OPEN "$CMD" - "$RED_KIND"
+    # Opening with no slice named is the documented path for a trivial change.
+    # It has no plan and so no approval, which an audit should be able to see.
+    [ -n "$SLUG" ] || studio_log_gate gate.sh OPEN "$CMD" no-slice no-plan-approval
     ;;
 
   -h|--help) usage ;;

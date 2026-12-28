@@ -352,6 +352,51 @@ studio_find_root() {
 STUDIO_GATE_SEAL="${STUDIO_GATE_SEAL:-.claude/state/gate.seal}"   # studio_locate sets the real one
 studio_gate_sum() { cksum < "$1" 2>/dev/null | cut -d' ' -f1-2; }
 
+# ----------------------------------------------------------------- approvals
+#
+# An approval has to come from a person, and the model can run any script here,
+# so no script may grant one. prompt-context.sh records it, from the one input
+# the model does not produce: the text of a submitted prompt. gate.sh only
+# reads. Both ask these two functions what is being approved, so the hash that
+# was approved and the hash that is checked cannot be computed two ways.
+#
+# approvals.tsv: when, who, slice, what, target, hash, commit, note.
+STUDIO_APPROVALS="approvals.tsv"
+
+# studio_approval_target <what> <slug> -- "<target><TAB><hash>", or nothing when
+# there is nothing there to approve. The hash covers the CONTENT, so editing an
+# approved artifact ends its approval.
+studio_approval_target() {
+  local f="" j sig
+  case "$1" in
+    idea)   f=idea.md ;;
+    plan)   f=plan.md ;;
+    test)   f=evidence/tests-red.txt ;;
+    create) f=evidence/tests-green.txt ;;
+    verify) f=verification.md ;;
+    fix)
+      # A small fix has no spec directory. What is approved is the failing test
+      # as recorded, and the exact files the fix may touch.
+      j=$(cat "$STUDIO_STATE/gate.json" 2>/dev/null) || return 0
+      sig=$(json_field "$j" red_sha); [ -n "$sig" ] || return 0
+      f=$(json_field "$j" scope); [ -n "$f" ] || return 0
+      printf '%s\t%s' "$f" "$(printf '%s\n%s\n%s' "$(json_field "$j" red_cmd)" "$sig" "$f" | git hash-object --stdin)"
+      return 0 ;;
+    *) return 0 ;;
+  esac
+  [ -n "$2" ] && [ -s "$STUDIO_HOME/docs/specs/$2/$f" ] || return 0
+  printf '%s\t%s' "docs/specs/$2/$f" "$(git hash-object --no-filters -- "$STUDIO_HOME/docs/specs/$2/$f")"
+}
+
+# studio_approval_state <what> <slug> -- current | changed | none
+studio_approval_state() {
+  local t; t=$(studio_approval_target "$1" "$2"); t="${t##*$'\t'}"
+  awk -F'\t' -v s="${2:--}" -v w="$1" -v h="$t" '
+    $3 == s && $4 == w { seen = 1; if (h != "" && $6 == h) ok = 1 }
+    END { print ok ? "current" : seen ? "changed" : "none" }' \
+    "$STUDIO_STATE/$STUDIO_APPROVALS" 2>/dev/null || printf 'none\n'
+}
+
 # ------------------------------------------------------------- gate decisions
 #
 # Nothing recorded whether the pipeline was followed, so the only available

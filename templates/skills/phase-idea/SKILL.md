@@ -43,10 +43,11 @@ This phase closes when:
    observable by a test.
 3. The open questions list is empty, or every remaining question is explicitly
    deferred with a named owner.
-4. **You approve it.** Read it. An idea gate you rubber-stamp is a gate that
+4. **You approve it**, by sending `approve idea`. Read it. An idea gate you rubber-stamp is a gate that
    does not exist.
 
-Then record the slice and move to the planning phase:
+As soon as `idea.md` is written, name the slice, so the approval has something
+to attach to:
 
 ```bash
 bash .claude/scripts/gate.sh plan --slug <slug>

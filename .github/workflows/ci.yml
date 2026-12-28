@@ -135,6 +135,14 @@ jobs:
       - name: Every area, its look-alikes, and the gate behind it
         run: bash test/risk.sh
 
+  approvals:
+    name: Approvals · only the user can give one
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: What counts, what the gate needs, and the ways to forge one
+        run: bash test/approvals.sh
+
   ratchet:
     name: Ratchet · does it actually ratchet
     runs-on: ubuntu-latest

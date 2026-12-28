@@ -99,6 +99,16 @@ if [ -z "${CMD:-}" ]; then
   exit 0
 fi
 
+# prompt-context.sh turns a submitted prompt into an approval on record, so
+# feeding it one from the shell is signing for somebody else. Reading the file
+# is fine. bash-audit.sh is the backstop for the spellings this misses.
+if grep -qE '(^|[;&|(`[:space:]])(bash|sh|zsh|dash|source|\.|exec|env)[[:space:]][^;&|]*prompt-context\.sh|(^|[;&|(`])[[:space:]]*[^[:space:]]*prompt-context\.sh' <<<"$CMD"; then
+  echo "BLOCKED: approvals are recorded from what the user types, never by running" >&2
+  echo "  prompt-context.sh. Ask the user to send:  approve <plan|verify|fix>" >&2
+  studio_log_gate bash-gate BLOCK - prompt-context.sh forged-approval
+  exit 2
+fi
+
 # There is deliberately NO exemption list here.
 #
 # The obvious one -- keep the pipeline's own tooling runnable while the gate is
