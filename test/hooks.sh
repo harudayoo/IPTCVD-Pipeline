@@ -60,6 +60,7 @@ for h in _guard.sh gate-check.sh bash-gate.sh filter-output.sh doc-check.sh post
 done
 sed -e 's|{{EXTRA_TEST_PATTERNS}}||g' \
     "$SRC/templates/common/scripts/gate.sh" > "$WORK/.claude/scripts/gate.sh"
+sed -e "s/{{EXTRA_TEST_PATTERNS}}//g; s/{{TEST_ROOTS_REGEX}}/^(tests)\//g" "$SRC/templates/common/scripts/risk.sh" > "$WORK/.claude/scripts/risk.sh"
 cp "$SRC/templates/common/scripts/savings.sh" "$SRC/templates/common/scripts/hook-integrity.sh" "$WORK/.claude/scripts/" 2>/dev/null || true
 chmod +x "$WORK/.claude/hooks/"*.sh "$WORK/.claude/scripts/"*.sh 2>/dev/null || true
 

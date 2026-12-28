@@ -28,8 +28,9 @@
 # mutation that survives is an assertion that cannot fail -- a line in a test
 # file that costs CI time and buys nothing.
 #
-# Every mutation below is a real regression, not an invented one. The comment on
-# each says what shipped.
+# Every mutation below is a real regression, not an invented one, except in 6b
+# and 6c: those guard new gates by removing them. The comment on each says what
+# shipped, or what would.
 #
 # THREE outcomes, and the third is the one people get wrong:
 #
@@ -414,6 +415,34 @@ mutate fix-lane-widened test/hooks.sh \
   'if [ "$LANE" = fix ]; then lane_fits "$SCOPE" || exit 1; fi' \
   ':' \
   'gate.sh scope widens an open fix lane past its limits'
+
+section "6c. The risk check"
+
+mutate risk-answer-not-required test/risk.sh \
+  templates/common/scripts/gate.sh \
+  '  [ -n "$open" ] || return 0' '  return 0' \
+  'a risky slice leaves VERIFY with no security answer'
+
+mutate risk-ignores-commits test/risk.sh \
+  templates/common/scripts/risk.sh \
+  'if [ -z "$BASE" ] && [ -f "$STUDIO_STATE/gate.json" ]; then' 'if false; then' \
+  'work committed mid-slice disappears from the risk check'
+
+mutate risk-ignores-removals test/risk.sh \
+  templates/common/scripts/risk.sh \
+  '{ if (f in ok) print f ":" o "\t-" substr($0, 2); o++; del--; next }' \
+  '{ o++; del--; next }' \
+  'deleting a permission check reads as an ordinary change'
+
+mutate risk-fix-lane-by-name-only test/risk.sh \
+  templates/common/scripts/gate.sh \
+  'if [ -n "$RISK" ] && [ "$LANE" = fix ]; then' 'if false; then' \
+  'the fix lane takes an auth change in a neutrally named file'
+
+mutate risk-fails-open test/risk.sh \
+  templates/common/scripts/gate.sh \
+  '[ "$rc" = 0 ] || {' '[ 0 = 0 ] || {' \
+  'a missing or broken risk.sh waves every diff through'
 
 section "7. Profile values that corrupt a hook"
 

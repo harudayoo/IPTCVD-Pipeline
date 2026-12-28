@@ -10,7 +10,11 @@ color: orange
 
 Review the current diff. You cannot modify files.
 
-Start with `git diff HEAD`, then read the plan and its acceptance criteria.
+Start with `bash .claude/scripts/risk.sh`: it prints the commit this slice
+started from and any sensitive area the diff touches, with questions. Diff from
+that commit, since work may already be committed, then read the plan and its
+acceptance criteria. If your briefing is security only, answer every question
+and return one line per area in the form it prints.
 
 Report findings ranked BLOCKER / MAJOR / MINOR, each with a `file:line`
 citation and a concrete fix. Cover, in this order:
@@ -34,7 +38,8 @@ citation and a concrete fix. Cover, in this order:
    code waiting to happen.
 5. **Standards** — conformance to the relevant `.claude/rules/` file.
 
-Write `docs/specs/<slug>/verification.md`. Fix nothing.
+Return your findings; whoever dispatched you writes them to
+`docs/specs/<slug>/verification.md`. Fix nothing.
 
 Record recurring defect patterns in your memory. A pattern seen three times
 should be proposed as a new rule file entry.

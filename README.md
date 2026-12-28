@@ -312,7 +312,7 @@ Then, inside Claude Code:
 /context     # pre-prompt total should sit under ~15% of the window
 ```
 
-### Eight test layers
+### Nine test layers
 
 | Script | Checks | Run it |
 |---|---|---|
@@ -320,6 +320,7 @@ Then, inside Claude Code:
 | `./test/hooks.sh` | what the hooks **do** — every bypass shape, both doors, exit-status preservation, and the documented phase sequence end to end | after touching any hook |
 | `./test/profile-validation.sh` | what `configure.sh` must **refuse** — values that would corrupt or subvert a hook | after touching the profile or configure |
 | `./test/ratchet.sh` | that the ratchet **ratchets** — shrink allowed, growth refused, new crossings refused | after touching the ratchet |
+| `./test/risk.sh` | that a risky diff is **seen** and has to be answered for — each area, the look-alikes, commits made mid-slice, the `/fix` lane | after touching `risk.sh` or `gate.sh` |
 | `./test/coverage.sh` | that the coverage gate reads the **total** — five runners' real output, each with a per-unit decoy above it | after touching the coverage gate |
 | `./test/mutation.sh` | that the suites above can **fail** — every shipped defect put back, one at a time | after adding or changing an assertion |
 | `./qa.sh` | the **templates** — frontmatter, manifest integrity, placeholder coverage, guard hygiene, docs drift | before changing this repo, and in CI |
@@ -327,7 +328,7 @@ Then, inside Claude Code:
 
 `test/hooks.sh` is the one that matters most and the one that did not exist.
 It builds a synthetic project, substitutes the placeholders the way
-`configure.sh` would, and asserts 114 behaviours — the bypass matrix above,
+`configure.sh` would, and asserts its behaviours — the bypass matrix above,
 twenty shell-write forms that must block, eleven everyday commands that must
 not, the two allowlist-disarm tokens, the filter's exit status in both
 directions, that the two `Bash` hooks have no command in common, and that both
@@ -336,7 +337,7 @@ measurement logs actually get written.
 Its own assertions are mutation-checked, and that check is automated rather
 than remembered. `bash qa.sh --mutate` copies the tree once per mutation,
 reintroduces a defect this repository has actually shipped, and requires the
-named suite to go red — 22 of them, covering the gate, both doors, the
+named suite to go red, covering the gate, both doors, the
 evidence filter, both ratchets and the template contract. It reports three
 outcomes, and the third is the one that matters: a mutation whose anchor text no
 longer exists is **BROKEN**, not caught. An un-applied mutation runs a clean
@@ -399,7 +400,7 @@ placeholder nothing substitutes leaves a hook inert forever.
 ├── hooks/           gate-check, bash-gate, bash-audit, filter-output, post-edit,
 │                    doc-check, session-log, prompt-context
 ├── scripts/         gate.sh, hook-integrity.sh, ratchet.sh, coverage-gate.sh,
-│                    layout-map.sh, savings.sh
+│                    layout-map.sh, risk.sh, savings.sh
 ├── agent-memory/    committed — this is the institutional memory
 ├── workflows/       Max 20x only
 └── state/           gate.json, studio.json, doc-map.json, hooks.sha256,
@@ -651,6 +652,28 @@ one done-command. The conductor briefs one slice per dispatch and checks its
 diff before the next. That is the other half of keeping a cheaper model on an
 expensive plan: nothing left to interpret is nothing to interpret differently.
 
+### Risky changes have to be answered for
+
+`gate.sh advance verify` runs `risk.sh`, which reads the lines the slice added
+and removed, from the commit it started on. It looks for authentication,
+payments, personal data, data access, migrations, endpoints, code execution,
+secrets and dependencies. A change that touches none of them costs nothing
+extra. One that does gets a security pass with specific questions, and cannot
+leave VERIFY until `verification.md` answers for each area:
+
+```
+- auth: PASS src/services/dues.ts:41 goes through DuesScope, tenant from session
+- payments: n/a: "invoice" is a column label in the export
+```
+
+`gate.sh idle` still lets unfinished work stop, but warns and logs
+`closed-unreviewed` when a risky diff leaves without answers.
+
+Know what this is. It matches patterns, so it can miss a sensitive change that
+uses none of the usual words, and it will sometimes flag a harmless one, which
+is what `n/a: <why>` is for. It checks that an answer exists and cites a line,
+not that the answer is correct. That is still the reviewer's job, and yours.
+
 ### The gate cannot be the thing that guards the gate
 
 `gate-check.sh` allows every write under `.claude/` — it must, or a broken
@@ -827,8 +850,8 @@ than one file, or changes behaviour anyone could observe.
 and keeps the proof: a recorded failing test, at most three named files, your
 approval before source opens, and one reviewer. `gate.sh fix` enforces the
 first two, and refuses migrations and any path named like authentication,
-payment or data-access code. It judges names, not contents, so the reviewer is
-told to send back anything sensitive that got past it. Those changes, and any
+payment or data-access code. Before review it reads the changed lines too, and
+refuses a sensitive change in a neutrally named file. Those changes, and any
 dependency change, take the full pipeline however small they are.
 
 **Do not run it for** a typo in a string or comment, a log-level change, a

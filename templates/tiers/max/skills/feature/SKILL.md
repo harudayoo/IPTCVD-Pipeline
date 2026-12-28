@@ -2,7 +2,7 @@
 description: Runs a change through the Idea, Plan, Test, Create, Verify, Document pipeline one gate at a time. Use to start any feature, bug fix, or non-trivial change.
 disable-model-invocation: true
 argument-hint: [description of the change]
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/layout-map.sh) Bash(bash .claude/scripts/layout-map.sh *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/risk.sh) Bash(bash .claude/scripts/risk.sh *) Bash(bash .claude/scripts/layout-map.sh) Bash(bash .claude/scripts/layout-map.sh *)
 ---
 
 Feature: $ARGUMENTS
@@ -69,6 +69,22 @@ requirement. The Stop hook nudges, and CI fails if it is ever committed open.
 Never edit `.claude/state/gate.json` yourself: the settings deny it. `gate.sh`
 holds the slice's name and notes, and logs every transition.
 
+
+## Risk areas
+
+`gate.sh advance verify` reads the diff's changed lines and names any sensitive
+area it touches: auth, payments, personal data, data access, migrations,
+endpoints, code execution, secrets, dependencies. When it names none, verify as
+usual. When it does:
+
+- Brief `security-auditor` to run `bash .claude/scripts/risk.sh` and answer
+  every question it prints, on top of its normal audit.
+- Record the answers in `verification.md`, one line per area, in the form
+  `risk.sh` prints. `PASS` must cite the `file:line` that makes it safe.
+  `n/a` must say why, and is a fair answer to a false match.
+- Show me those lines when you ask for approval. `gate.sh advance document`
+  refuses while an area is unanswered or a BLOCKER is open. It cannot judge
+  whether an answer is true; you and I do that.
 
 ## Debate escalation
 

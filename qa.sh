@@ -446,6 +446,20 @@ else
   fail "test/profile-validation.sh exists"
 fi
 
+# The risk check decides which diffs get a security pass. One that stopped
+# matching would look exactly like a run of safe changes.
+if [ "$QA_SKIP_SUITES" = 1 ]; then
+  :
+elif [ -f test/risk.sh ]; then
+  if bash test/risk.sh >/dev/null 2>&1; then
+    pass "the risk check sees each area, and the gate asks for the answers"
+  else
+    fail "test/risk.sh fails -- run it directly"
+  fi
+else
+  fail "test/risk.sh exists"
+fi
+
 # A standard with no measurement is a preference. The ratchet is what turns the
 # rules' file-size bar into a number, and it has to ratchet in both directions
 # or it is either useless or unadoptable.

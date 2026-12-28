@@ -20,8 +20,9 @@ written on Sonnet, and this is the step that checks the second against the
 first. Judge the diff against `plan.md`, never against what the implementer's
 report says it did.
 
-Start with `git diff HEAD --stat` and `bash .claude/scripts/gate.sh show`, then
-read the plan and its acceptance criteria, then the full diff.
+Start with `bash .claude/scripts/gate.sh show`. Its `base` is the commit this
+slice started from: diff from there, not from HEAD, because work may already be
+committed. Then read the plan and its acceptance criteria, then the full diff.
 
 Report findings ranked BLOCKER / MAJOR / MINOR, each with a `file:line`
 citation and a concrete fix. Cover, in this order:

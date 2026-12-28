@@ -2,7 +2,7 @@
 description: Fixes a small, well-understood bug on a recorded failing test and one review, without the plan phase. Use for a bug confined to one to three files with no security, data or dependency impact.
 disable-model-invocation: true
 argument-hint: [what is broken]
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(bash .claude/scripts/gate.sh *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/risk.sh) Bash(bash .claude/scripts/risk.sh *)
 ---
 
 Bug: $ARGUMENTS
@@ -27,8 +27,9 @@ is no `/feature`) when it touches any of these, however small the diff:
 - a dependency, or a public API or event contract
 - a design question, or a cause you cannot explain
 
-`gate.sh fix` refuses the paths it can recognise by name. It cannot see what a
-neutrally named file does. That judgement is yours, and step 4 checks it.
+`gate.sh fix` refuses paths that say so by name, and `advance verify` reads the
+changed lines and refuses the rest it recognises. Both are pattern matches, so
+the judgement is still yours, and step 4 checks it.
 
 ## Steps
 
@@ -56,6 +57,9 @@ neutrally named file does. That judgement is yours, and step 4 checks it.
    ```bash
    bash .claude/scripts/gate.sh advance verify
    ```
+
+   If it refuses because the diff touches a risk area, stop and show me
+   `bash .claude/scripts/risk.sh`. Do not reword the code to get past it.
 
 4. **Review.** Dispatch `code-reviewer` if this install has it, otherwise
    `reviewer`. Brief it: there is no `plan.md`; judge the diff against the fix

@@ -205,6 +205,10 @@ fi
   && pass "coverage-gate.sh is installed" \
   || fail "coverage-gate.sh is installed"
 
+[ -f .claude/scripts/risk.sh ] \
+  && pass "risk.sh is installed" \
+  || fail "risk.sh is installed - without it no slice can enter verify"
+
 head_ "3e. Levers that are measured, not just claimed"
 # Output filtering is the largest token saving here and /clear between phases
 # is the largest one nothing can enforce. Both were asserted in prose and
