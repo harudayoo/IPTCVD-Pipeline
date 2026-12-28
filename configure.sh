@@ -599,6 +599,13 @@ subst() {
 find "$TARGET/.claude" -type f \( -name '*.md' -o -name '*.sh' \) -print0 2>/dev/null \
   | while IFS= read -r -d '' f; do subst "$f"; done
 chmod +x "$TARGET/.claude/hooks/"*.sh 2>/dev/null || true
+# A hook has placeholders only the first time. After that a changed source root
+# stops here, and the new directory is unguarded with every check still green.
+if [ "$DRY_RUN" = 0 ] && [ -f "$TARGET/.claude/hooks/gate-check.sh" ] \
+   && ! grep -qF -- "$SOURCE_ROOTS_REGEX" "$TARGET/.claude/hooks/gate-check.sh"; then
+  c_red "The hooks still guard the OLD source roots, not: $SOURCE_ROOTS"
+  c_red "  Run install.sh with --force on this project, then configure.sh again."
+fi
 subst "$TARGET/CLAUDE.md"
 subst "$TARGET/CLAUDE.studio.md"
 

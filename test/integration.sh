@@ -430,6 +430,11 @@ grep -qF 'make a && make b' "$d/CLAUDE.md" && ok "--dry-run leaves it alone" || 
 $S/configure.sh --target "$d" >/dev/null 2>&1
 grep -qF -- '- Build: `make c` ' "$d/CLAUDE.md" && ok "a later profile change reaches it too" || no "a later profile change reaches it too"
 grep -qF 'a line of mine, `make up` first' "$d/CLAUDE.md" && ok "a line somebody wrote is untouched" || no "a line somebody wrote is untouched"
+grep -q "OLD source roots" <<<"$($S/configure.sh --target "$d" 2>&1)" && no "no warning while the hooks match" || ok "no warning while the hooks match"
+mkdir -p "$d/lib"; setf "$PF" "Source roots" 'src, lib'
+grep -q "OLD source roots" <<<"$($S/configure.sh --target "$d" 2>&1)" && ok "changed source roots the hooks do not have are said out loud" || no "changed source roots the hooks do not have are said out loud"
+$S/install.sh --target "$d" --force >/dev/null 2>&1
+grep -q "OLD source roots" <<<"$($S/configure.sh --target "$d" 2>&1)" && no "and the advice it gives works" || ok "and the advice it gives works"
 printf '# Mine\n- Dev: `make dev`\n- Source: `lib`\n' > "$d/CLAUDE.md"; cp "$d/CLAUDE.md" "$W/mine.md"
 $S/configure.sh --target "$d" >/dev/null 2>&1
 cmp -s "$d/CLAUDE.md" "$W/mine.md" && ok "and so is a CLAUDE.md that is not ours" || no "and so is a CLAUDE.md that is not ours"

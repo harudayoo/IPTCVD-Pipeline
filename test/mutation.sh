@@ -534,6 +534,11 @@ mutate claude-md-keeps-guesses test/integration.sh \
   'refresh_claude_md "$TARGET/CLAUDE.md"' ':' \
   'Claude is told the build command is NEEDS_REVIEW after it was confirmed'
 
+mutate stale-roots-silent test/integration.sh \
+  configure.sh \
+  '&& ! grep -qF -- "$SOURCE_ROOTS_REGEX"' '&& false && ! grep -qF -- "$SOURCE_ROOTS_REGEX"' \
+  'a new source root is unguarded and nothing says so'
+
 mutate verify-pollutes-log test/integration.sh \
   verify.sh \
   "trap 'restore; unlog' EXIT" 'trap restore EXIT' \

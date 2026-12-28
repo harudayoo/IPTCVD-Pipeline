@@ -288,8 +288,10 @@ quietly.
 profile says the project has no UI. On Pro that is three files; on Max 20x it is
 eleven.
 
-Run it again whenever you change the profile. It also refreshes the command and
-layout lines it generated in `CLAUDE.md`; lines you wrote are left alone.
+After changing the profile, run `install.sh --target . --force` and then this
+again. The hooks are filled in once, so `configure.sh` alone does not reach them;
+it warns when they still guard the old source roots. It does refresh the command
+and layout lines it generated in `CLAUDE.md`; lines you wrote are left alone.
 
 ---
 
