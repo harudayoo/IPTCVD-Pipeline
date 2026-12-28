@@ -52,7 +52,7 @@ This phase closes when:
 3. **The diff touches only files the plan named.** The gate already refused
    anything outside the recorded scope; check `git diff HEAD --name-only`
    against it anyway, because a scope recorded too wide lets drift through.
-4. **You approve it.**
+4. **You approve it**, by sending `approve create`.
 
 Then advance. `advance` carries the slice's notes forward rather than
 restating them — a phase change is not a new plan:

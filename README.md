@@ -312,7 +312,7 @@ Then, inside Claude Code:
 /context     # pre-prompt total should sit under ~15% of the window
 ```
 
-### Nine test layers
+### Ten test layers
 
 | Script | Checks | Run it |
 |---|---|---|
@@ -321,6 +321,7 @@ Then, inside Claude Code:
 | `./test/profile-validation.sh` | what `configure.sh` must **refuse** — values that would corrupt or subvert a hook | after touching the profile or configure |
 | `./test/ratchet.sh` | that the ratchet **ratchets** — shrink allowed, growth refused, new crossings refused | after touching the ratchet |
 | `./test/risk.sh` | that a risky diff is **seen** and has to be answered for — each area, the look-alikes, commits made mid-slice, the `/fix` lane | after touching `risk.sh` or `gate.sh` |
+| `./test/approvals.sh` | that only the **user** can approve — what counts, what the gate needs, and the ways to forge one | after touching `prompt-context`, `gate.sh` or `bash-audit` |
 | `./test/coverage.sh` | that the coverage gate reads the **total** — five runners' real output, each with a per-unit decoy above it | after touching the coverage gate |
 | `./test/mutation.sh` | that the suites above can **fail** — every shipped defect put back, one at a time | after adding or changing an assertion |
 | `./qa.sh` | the **templates** — frontmatter, manifest integrity, placeholder coverage, guard hygiene, docs drift | before changing this repo, and in CI |
@@ -404,7 +405,8 @@ placeholder nothing substitutes leaves a hook inert forever.
 ├── agent-memory/    committed — this is the institutional memory
 ├── workflows/       Max 20x only
 └── state/           gate.json, studio.json, doc-map.json, hooks.sha256,
-                     gate-log.tsv, size-baseline.tsv, coverage-floor.txt
+                     gate-log.tsv, approvals.tsv, size-baseline.tsv,
+                     coverage-floor.txt
 docs/
 ├── setup/           PROFILE.md
 ├── adr/             TEMPLATE.md
@@ -500,7 +502,8 @@ that is where the cost is.
 Six of those guard. The other two keep the gate phase (and, in the external
 layout, where the pipeline lives) in front of the model: `session-log` at
 every session start, `/clear` and `/compact`, `prompt-context` on every
-prompt. `session-log` also counts, and it was the newest thing
+prompt. `prompt-context` also records approvals, because your message is the
+one input the model does not write. `session-log` also counts, and it was the newest thing
 here for one release because of an argument this repo lost with itself: the
 two largest token levers in the pipeline were asserted in prose and measured
 by nothing, which is the same defect as an 800-line rule that thirteen files
@@ -673,6 +676,37 @@ Know what this is. It matches patterns, so it can miss a sensitive change that
 uses none of the usual words, and it will sometimes flag a harmless one, which
 is what `n/a: <why>` is for. It checks that an answer exists and cites a line,
 not that the answer is correct. That is still the reviewer's job, and yours.
+
+### Approvals are yours, and on record
+
+You approve by sending a message that says only that: `approve plan`,
+`approve verify`, `approve fix` (also `idea`, `test`, `create`, or a bare
+`approve` for whatever is waiting). A note can follow a colon. The
+`prompt-context` hook writes a row to `.claude/state/approvals.tsv`:
+
+```
+2026-12-28T09:14:02Z  plan    dues-export          Ada Reviewer <ada@client.example>
+    docs/specs/dues-export/plan.md (unchanged)  note: ship it Monday
+```
+
+- **A named slice** needs its plan approved to leave PLAN and to open source,
+  and its verification approved to leave VERIFY. **`/fix`** needs its failing
+  test and file list approved before source opens.
+- **It covers the content, not the filename.** Edit the plan afterwards and the
+  gate asks again, so a plan cannot drift from what was agreed.
+- **No command approves.** The model cannot write the file with Edit or a shell
+  command, cannot feed the hook a prompt, and a write no parser recognised is
+  put back by `bash-audit`.
+
+Commit `approvals.tsv` with the work. It is yours to show a client, and git
+history is what makes a later edit visible.
+
+What it does not prove: the name is whatever `git config` says on that machine,
+the file can be edited outside a session, and a program that sends prompts to
+Claude Code on your behalf approves as you. For a signature that stands on its
+own, require a pull request review as well. Opening the gate for a trivial
+change with no slice named still needs no approval, and is logged as
+`no-plan-approval` so an audit can count them.
 
 ### The gate cannot be the thing that guards the gate
 
@@ -918,13 +952,15 @@ while a session is open.
 ```
 /ci-scaffold                        # once, early — writes real CI, not just rules
 /clear
-/feature add invoice CSV export     # → planner writes plan.md; you approve it
+/feature add invoice CSV export     # → planner writes plan.md
 run the critique phase              # → critic (opus, once); resolve blockers
+approve plan                        # → recorded; the gate will not move without it
 /clear
 run the test phase                  # → red tests + evidence
 run the create phase                # → green tests + evidence
 /clear
 run the verify phase                # → reviewer, then qa-runner
+approve verify                      # → recorded, same
 /security-audit                     # anything touching auth, data scope, or a dependency
 run the document phase
 /handoff
@@ -952,7 +988,9 @@ use the conductor agent to start: add invoice CSV export
 ### Any plan
 
 ```
-/fix the export header drops the currency   # → failing test, you approve, fix, one review
+/fix the export header drops the currency   # → failing test, then it waits for you
+approve fix                                 # → recorded; source opens, fix, one review
+bash .claude/scripts/gate.sh approvals      # → who approved what, when, and has it changed
 bash .claude/scripts/gate.sh next           # → where am I, what is missing, what do I run
 ```
 

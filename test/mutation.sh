@@ -29,7 +29,7 @@
 # file that costs CI time and buys nothing.
 #
 # Every mutation below is a real regression, not an invented one, except in 6b
-# and 6c: those guard new gates by removing them. The comment on each says what
+# to 6d: those guard new gates by removing them. The comment on each says what
 # shipped, or what would.
 #
 # THREE outcomes, and the third is the one people get wrong:
@@ -443,6 +443,35 @@ mutate risk-fails-open test/risk.sh \
   templates/common/scripts/gate.sh \
   '[ "$rc" = 0 ] || {' '[ 0 = 0 ] || {' \
   'a missing or broken risk.sh waves every diff through'
+
+section "6d. Approvals"
+
+mutate approval-not-required test/approvals.sh \
+  templates/common/scripts/gate.sh \
+  '  [ "$state" = current ] && return 0' '  return 0' \
+  'a slice moves on with nothing the user approved'
+
+mutate approval-survives-edits test/approvals.sh \
+  templates/common/hooks/_guard.sh \
+  'if (h != "" && $6 == h) ok = 1' 'ok = 1' \
+  'an approval still counts after the plan is rewritten'
+
+mutate approval-from-a-change-request test/approvals.sh \
+  templates/common/hooks/prompt-context.sh \
+  '([.!]?[[:space:]]*|:[[:space:]]*(.+))$ ]]; then' '([.!,]?[[:space:]]*|[:,][[:space:]]*(.+))$ ]]; then' \
+  '"approved, but ..." is recorded as an approval'
+
+mutate approval-hook-callable test/approvals.sh \
+  templates/common/hooks/bash-gate.sh \
+  'forged-approval
+  exit 2' 'forged-approval
+  exit 0' \
+  'the model can feed the approval hook a prompt from the shell'
+
+mutate approval-audit-blind test/approvals.sh \
+  templates/common/hooks/bash-audit.sh \
+  '[ "$APPR_BAD" = 0 ] || exit 2' ':' \
+  'a shell write to approvals.tsv goes unreported'
 
 section "7. Profile values that corrupt a hook"
 

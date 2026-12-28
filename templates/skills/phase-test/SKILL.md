@@ -41,7 +41,7 @@ This phase closes when:
    missing, not because of a typo, a missing import, or a bad fixture. The
    agent must state this explicitly per test. A test that fails for the wrong
    reason will pass for the wrong reason too.
-4. **You approve it.**
+4. **You approve it**, by sending `approve test`.
 
 First, RECORD the red run as evidence rather than typing a sentence about it.
 This actually runs the command, requires it to fail, requires the failure to

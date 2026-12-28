@@ -162,6 +162,14 @@ case "$OUT" in *"OUTSIDE this repository, at $HN"*) ok "session start names the 
 case "$OUT" in *"gate phase is idle"*) ok "session start states the phase" ;; *) no "session start states the phase" "$OUT" ;; esac
 OUT=$(cd "$REPO" && printf '{"source":"compact","session_id":"abc"}' | bash "$H/session-log.sh" 2>/dev/null)
 case "$OUT" in *"re-read after compaction"*) ok "after /compact the pipeline CLAUDE.md is re-injected" ;; *) no "after /compact the pipeline CLAUDE.md is re-injected" ;; esac
+( cd "$REPO" && bash "$HOME_D/.claude/scripts/gate.sh" plan --slug appr >/dev/null
+  mkdir -p "$HOME_D/docs/specs/appr"; echo "# Plan" > "$HOME_D/docs/specs/appr/plan.md"
+  printf '{"prompt":"approve plan"}' | bash "$H/prompt-context.sh" >/dev/null 2>&1
+  bash "$HOME_D/.claude/scripts/gate.sh" test >/dev/null 2>&1 ) \
+  && grep -q "docs/specs/appr/plan.md" "$HOME_D/.claude/state/approvals.tsv" \
+  && ok "an approval is recorded in the home, and the gate reads it there" \
+  || no "an approval is recorded in the home, and the gate reads it there"
+( cd "$REPO" && bash "$HOME_D/.claude/scripts/gate.sh" idle >/dev/null )
 OUT=$(cd "$REPO" && printf '{"prompt":"hi"}' | bash "$H/prompt-context.sh" 2>/dev/null)
 case "$OUT" in *"$HN"*"never create .claude/"*) ok "every prompt carries the home and the do-not-write rule" ;; *) no "every prompt carries the home and the do-not-write rule" "$OUT" ;; esac
 repo_is_clean "repository untouched after the hooks ran"

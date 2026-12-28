@@ -70,6 +70,14 @@ Never edit `.claude/state/gate.json` yourself: the settings deny it. `gate.sh`
 holds the slice's name and notes, and logs every transition.
 
 
+## Approvals
+
+Only I can approve, by sending a message that says just that: `approve plan`,
+`approve verify`. A hook records who, when and the exact content. Nothing you
+can run does it, so when a gate is waiting, show me the artifact and ask. The
+gate refuses to leave PLAN or VERIFY without one, and editing an approved file
+ends its approval. "Looks good" is not recorded; ask for the exact words.
+
 ## Risk areas
 
 `gate.sh advance verify` reads the diff's changed lines and names any sensitive
@@ -120,7 +128,7 @@ The plan's `Scope:` line is recorded with `gate.sh scope` before the test
 phase, and from then on the gate refuses any source edit outside it. During
 CREATE, brief **one execution slice at a time**, pasting the slice from
 `plan.md` verbatim. If an agent reports a file outside the plan's file map,
-amend the plan first, then re-record the scope — never widen the scope to let
+amend the plan, get it approved again, then re-record the scope — never widen the scope to let
 one edit through. Every scope change is logged and checked at VERIFY.
 
 ## Gate discipline

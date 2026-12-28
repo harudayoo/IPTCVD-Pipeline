@@ -19,7 +19,7 @@ W="$(mktemp -d)"
 trap 'cd /; rm -rf "$W"' EXIT INT TERM HUP
 
 mkdir -p "$W/.claude/scripts" "$W/.claude/state" "$W/.claude/hooks" "$W/src" "$W/tests"
-cp "$SRC/templates/common/hooks/_guard.sh" "$W/.claude/hooks/"
+cp "$SRC/templates/common/hooks/_guard.sh" "$SRC/templates/common/hooks/prompt-context.sh" "$W/.claude/hooks/"
 for s in gate risk; do
   sed -e 's|{{EXTRA_TEST_PATTERNS}}||g; s|{{TEST_ROOTS_REGEX}}|^(tests)/|g' \
     "$SRC/templates/common/scripts/$s.sh" > "$W/.claude/scripts/$s.sh"
@@ -33,6 +33,8 @@ printf '{"name":"x"}\n' > package.json
 git add -A; git commit -qm base
 GS="bash .claude/scripts/gate.sh"; RS="bash .claude/scripts/risk.sh"
 
+# Approvals have their own suite; here they are only typed so the gate moves.
+say() { printf '{"prompt":"%s"}' "$1" | bash .claude/hooks/prompt-context.sh >/dev/null 2>&1; }
 names() { $RS --names 2>/dev/null | tr '\n' ' ' | sed 's/ $//'; }
 clean() { git reset -q --hard; git clean -qfd; }
 # sees <area|none> <text of a new source line>
@@ -110,18 +112,19 @@ $GS idle >/dev/null
 
 head_ "6. The gate asks for the answers"
 N=(--problem "Dues export drops the currency column" --red "n/a: fixture with no behaviour to pin")
-V=docs/specs/dues/verification.md; mkdir -p docs/specs/dues
-$GS plan --slug dues >/dev/null; $GS create "${N[@]}" >/dev/null
+V=docs/specs/dues/verification.md; mkdir -p docs/specs/dues; echo "# Plan" > docs/specs/dues/plan.md
+$GS plan --slug dues >/dev/null; say "approve plan"; $GS create "${N[@]}" >/dev/null
 echo 'export const total = 4' > src/d.ts
 rc "an ordinary slice reaches verify" 0 $GS advance verify
+echo "# V" > "$V"; say "approve verify"
 rc "and document, with nothing extra asked" 0 $GS advance document
-$GS idle >/dev/null; $GS plan --slug dues >/dev/null; $GS create "${N[@]}" >/dev/null
+rm -f "$V"; $GS idle >/dev/null; $GS plan --slug dues >/dev/null; say "approve plan"; $GS create "${N[@]}" >/dev/null
 echo 'if (isAdmin) stripe.refund()' > src/d.ts
 has "entering verify names the areas" "auth, payments" $GS advance verify
 has "next says what is unanswered" "risk answer, payments: no answer" $GS next
 rc "document is refused with no verification.md" 1 $GS advance document
 rc "and so is the bare document command" 1 $GS document
-ans() { printf '# V\n%s\n' "$1" > "$V"; }
+ans() { printf '# V\n%s\n' "$1" > "$V"; say "approve verify"; }
 ans '- auth: PASS src/d.ts:1 resolver is used'
 rc "refused while one area is unanswered" 1 $GS advance document
 ans $'- auth: PASS looks fine to me\n- payments: n/a: only a label changed here'
@@ -135,7 +138,8 @@ rc "accepted once every area is answered" 0 $GS advance document
 $GS idle >/dev/null; rm -f "$V"; $GS create "${N[@]}" >/dev/null
 rc "a slice with no name is refused" 1 $GS advance document
 ans $'- auth: PASS src/d.ts:1 resolver is used\n- payments: n/a: only a label changed here'
-rc "and can be named on the way" 0 $GS advance document --slug dues
+$GS advance document --slug dues >/dev/null 2>&1; say "approve verify"
+rc "and can be named on the way, then approved" 0 $GS advance document
 $GS idle >/dev/null; $GS create "${N[@]}" >/dev/null
 has "idle warns when a risky diff leaves unreviewed" "no security answer on: auth, payments" $GS idle
 grep -q 'closed-unreviewed' .claude/state/gate-log.tsv && ok "and logs it" || bad "and logs it" closed-unreviewed none
@@ -148,7 +152,8 @@ lane() { # lane <source line>
   $GS idle >/dev/null 2>&1; clean
   echo 'test' > src/x.test.ts
   $GS test --red-cmd 'grep -q done src/svc.ts || { echo FAIL; false; }' >/dev/null
-  $GS fix --problem "Dues export drops the currency column" --scope src/svc.ts >/dev/null
+  $GS scope src/svc.ts >/dev/null; say "approve fix"
+  $GS fix --problem "Dues export drops the currency column" >/dev/null
   printf '%s\n' "$1" >> src/svc.ts
 }
 lane 'export const done = 1'

@@ -41,14 +41,16 @@ the judgement is still yours, and step 4 checks it.
    ```bash
    bash .claude/scripts/gate.sh idle     # only if the tree is clean and no slice is in flight
    bash .claude/scripts/gate.sh test --red-cmd "<the narrow test command>"
+   bash .claude/scripts/gate.sh scope "<exact files the fix may touch>"
    ```
 
-   **Stop.** Show me the cause, the failing line and the file list. I approve
-   before source opens.
+   **Stop.** Show me the cause, the failing line and the file list, and ask me
+   to send `approve fix`. The gate stays shut until I do. Changing the test or
+   the files after that needs a new approval.
 3. **Fix.**
 
    ```bash
-   bash .claude/scripts/gate.sh fix --problem "<what breaks, and what is out of scope>" --scope "<exact files>"
+   bash .claude/scripts/gate.sh fix --problem "<what breaks, and what is out of scope>"
    ```
 
    Change only what turns the test green. No refactor on the side. Then run the

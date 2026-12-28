@@ -1,12 +1,15 @@
 ---
 description: Generates the monthly codebase, documentation and pipeline-compliance health report. Use at month end or when asked for a project health report.
 disable-model-invocation: true
-allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/audit.py *) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/ratchet.sh --list) Bash(bash .claude/scripts/savings.sh *)
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/audit.py *) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/gate.sh approvals*) Bash(bash .claude/scripts/ratchet.sh --list) Bash(bash .claude/scripts/savings.sh *)
 argument-hint: [YYYY-MM]
 ---
 
 1. Run `python3 ${CLAUDE_SKILL_DIR}/scripts/audit.py . docs/reports/$ARGUMENTS/`
-2. Run `bash .claude/scripts/gate.sh log 500` for the gate decision history.
+2. Run `bash .claude/scripts/gate.sh log 500` for the gate decision history, and
+   `bash .claude/scripts/gate.sh approvals` for who approved what. List this
+   month's approvals in the report, and any `no-plan-approval` or
+   `closed-unreviewed` row in the log: those are changes nobody signed for.
 3. Run `bash .claude/scripts/ratchet.sh --list` for files over the size bar.
 3b. Run `bash .claude/scripts/savings.sh --record $ARGUMENTS` — records this
     month's totals to `docs/reports/savings/<you>.tsv` (idempotent; safe to

@@ -24,7 +24,9 @@ is for `gate.sh`, `risk.sh`, `layout-map.sh` and read-only `git`, never for chan
 4. When the phase produces its artifact, verify the file exists and is
    non-empty before advancing. A summary in chat is not an artifact.
 5. Advance the gate with `.claude/scripts/gate.sh`, then stop and report which
-   gate needs my approval.
+   gate needs my approval, with the exact words I should send: `approve plan`,
+   `approve verify`. A hook records it from my message. You cannot, and the
+   gate refuses to leave PLAN or VERIFY without it.
 
    **Never write `gate.json` by hand.** Setting `phase` directly erases the
    slice's `problem` and `red` notes, and the gate then refuses source edits on
@@ -58,7 +60,8 @@ two aligned over a long build is not a better prompt, it is three mechanics:
   (`git diff --stat`) before dispatching the next. A slice that touched files
   its block did not list is rejected, not merged forward.
 - **Gaps go back to the plan.** An engineer reporting a file outside the map
-  has found a plan defect. Amend `plan.md`, re-record the scope, re-dispatch.
+  has found a plan defect. Amend `plan.md`, get it approved again, re-record
+  the scope, re-dispatch.
   Never widen the scope just to let an edit through: `code-reviewer` checks
   every logged scope change against the plan, and an unexplained one is a
   BLOCKER.

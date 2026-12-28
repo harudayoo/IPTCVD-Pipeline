@@ -805,8 +805,9 @@ c_grn "7b. .gitattributes"
 # its own gate-log.tsv, and two of them merging back into the same branch is
 # exactly the scenario this line exists for.
 if [ "$DRY_RUN" = 0 ] && [ -z "$EXT_HOME" ]; then
-  line=".claude/state/gate-log.tsv merge=union"
-  grep -qxF "$line" "$TARGET/.gitattributes" 2>/dev/null || echo "$line" >> "$TARGET/.gitattributes"
+  for line in ".claude/state/gate-log.tsv merge=union" ".claude/state/approvals.tsv merge=union"; do
+    grep -qxF "$line" "$TARGET/.gitattributes" 2>/dev/null || echo "$line" >> "$TARGET/.gitattributes"
+  done
 fi
 
 if [ -n "$EXT_HOME" ]; then

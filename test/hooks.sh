@@ -42,7 +42,7 @@ mkdir -p "$WORK/.claude/hooks" "$WORK/.claude/state" "$WORK/.claude/scripts" \
          "$WORK/src/services" "$WORK/src/components" "$WORK/src/http" \
          "$WORK/docs/specs" "$WORK/tests"
 
-for h in _guard.sh gate-check.sh bash-gate.sh filter-output.sh doc-check.sh post-edit.sh session-log.sh bash-audit.sh; do
+for h in _guard.sh gate-check.sh bash-gate.sh filter-output.sh doc-check.sh post-edit.sh session-log.sh bash-audit.sh prompt-context.sh; do
   [ -f "$SRC/templates/common/hooks/$h" ] || continue
   sed -e 's|{{SOURCE_ROOTS_REGEX}}|^(src)(/\|$)|g' \
       -e 's|{{TEST_ROOT}}|tests|g' \
@@ -853,7 +853,7 @@ DRIFT=0
 for c in $(grep -rhoE '/gate\.sh (advance )?[a-z]+' "$SRC"/templates/skills "$SRC"/templates/agents "$SRC"/templates/tiers 2>/dev/null \
            | sed 's|^/gate\.sh ||; s/^advance //' | sort -u); do
   case "$c" in
-    idle|plan|test|create|verify|document|show|log|advance|scope|next|fix) ;;
+    idle|plan|test|create|verify|document|show|log|advance|scope|next|fix|approvals) ;;
     *) fail "a skill names a gate.sh command that does not exist" "a known subcommand" "'$c'"; DRIFT=1 ;;
   esac
 done
@@ -901,7 +901,9 @@ says() {  # says <label> <substring>
   grep -qF -- "$2" <<<"$out" && pass "$1" || fail "$1" "$2" "$out"
 }
 P="Dues export drops the currency column"
-fix() { $GS fix --problem "$P" --scope "$1"; }
+say() { printf '{"prompt":"%s"}' "$1" | bash .claude/hooks/prompt-context.sh >/dev/null 2>&1; }
+# The lane as a user walks it: files named, approved, then opened.
+fix() { $GS scope "$1"; say "approve fix"; $GS fix --problem "$P" --scope "$1"; }
 $GS idle >/dev/null 2>&1; rm -f .claude/state/gate-log.tsv
 rc_is "fix refuses with no slice open" 1 fix src/services/dues.ts
 $GS test >/dev/null 2>&1
@@ -911,7 +913,7 @@ echo '// red' > "$FT"
 printf '#!/usr/bin/env bash\necho "FAIL lane.test.ts"; exit 1\n' > lane-runner.sh
 $GS test --red-cmd "bash lane-runner.sh" >/dev/null 2>&1
 says  "next offers the lane once red is recorded" "fix --problem"
-for bad in "" "src/*" "src/a.ts,src/b.ts,src/c.ts,src/d.ts" "src/migrations/001.ts" \
+for bad in "," "src/*" "src/a.ts,src/b.ts,src/c.ts,src/d.ts" "src/migrations/001.ts" \
            "src/http/AuthController.ts" "src/services/authorize.ts" "src/PaymentService.ts" \
            "src/models/User.ts" "src/services/dues.ts,src/userRepository.ts"; do
   rc_is "fix refuses scope '$bad'" 1 fix "$bad"
@@ -932,6 +934,9 @@ rc_is "the lane cannot reach verify while red"    1 $GS advance verify
 printf '#!/usr/bin/env bash\nexit 0\n' > lane-runner.sh
 rc_is "the lane reaches verify once green"        0 $GS advance verify
 says  "next asks the lane for one review" "one review"
+# The approval still stands here, so only the red record can say no: a test that
+# has already gone green is no longer evidence of anything broken.
+rc_is "fix does not reopen on a test that is now green" 1 $GS fix --problem "$P"
 $GS idle >/dev/null 2>&1
 grep -q "$(printf 'PHASE\tverify')" .claude/state/gate-log.tsv && grep -q "$(printf 'PHASE\tidle')" .claude/state/gate-log.tsv \
   && pass "each transition is logged" || fail "each transition is logged" "PHASE rows" "$(cat .claude/state/gate-log.tsv)"
@@ -942,6 +947,7 @@ $GS plan --slug dues-export >/dev/null 2>&1
 says "next names the missing plan" "missing: docs/specs/dues-export/plan.md"
 mkdir -p docs/specs/dues-export
 printf '# Plan\n- **Scope:** `src/services/dues.ts`\n' > docs/specs/dues-export/plan.md
+say "approve plan"
 $GS test >/dev/null 2>&1
 says "the slug survives, and next quotes the plan's scope" 'scope "src/services/dues.ts"'
 $GS idle >/dev/null 2>&1

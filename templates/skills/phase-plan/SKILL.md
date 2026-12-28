@@ -56,7 +56,8 @@ This phase closes when:
    the plan or explicitly accepted with a written reason.
 3. Every contract crossing a module boundary is stated precisely enough that
    the two sides could be built in parallel.
-4. **You approve it.**
+4. **You approve it**, by sending `approve plan`. The gate refuses to leave PLAN without it,
+   and any later edit to `plan.md` needs a new one.
 
 Two decisions belong to THIS phase, not to the moment code is written,
 because both are cheap now and expensive later:
@@ -82,8 +83,8 @@ bash .claude/scripts/gate.sh scope "<the plan's Scope: line, verbatim>"
 The scope is the module map made enforceable: from here on the gate refuses
 any source edit outside it, so the engineers in CREATE cannot drift past the
 plan no matter how long the session runs. `test` keeps it; `create` carries it.
-If CREATE later shows the plan missed a file, amend `plan.md` first, then
-re-run `gate.sh scope` with the amended line — the change is logged, and
+If CREATE later shows the plan missed a file, amend `plan.md` first, ask me to
+send `approve plan` again, then re-run `gate.sh scope` with the amended line — the change is logged, and
 VERIFY checks every logged change against the plan.
 
 Tell me to run `/clear` before starting the test phase.

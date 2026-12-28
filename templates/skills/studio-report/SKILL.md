@@ -1,7 +1,7 @@
 ---
 description: Generates the monthly codebase structure, documentation inventory and token consumption reports. Use at month end or when asked for a project health report.
 disable-model-invocation: true
-allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/ratchet.sh --list) Read Write
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/*) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/gate.sh approvals*) Bash(bash .claude/scripts/ratchet.sh --list) Read Write
 argument-hint: [YYYY-MM]
 ---
 
@@ -14,7 +14,10 @@ interpretation, not counting.
 1. `python3 ${CLAUDE_SKILL_DIR}/scripts/structure.py . docs/reports/$ARGUMENTS/`
 2. `python3 ${CLAUDE_SKILL_DIR}/scripts/docs_audit.py . docs/reports/$ARGUMENTS/`
 3. `python3 ${CLAUDE_SKILL_DIR}/scripts/tokens.py $ARGUMENTS docs/reports/$ARGUMENTS/`
-4. `bash .claude/scripts/gate.sh log 500` — the gate decision history.
+4. `bash .claude/scripts/gate.sh log 500` — the gate decision history, and
+   `bash .claude/scripts/gate.sh approvals` — who approved what. List the month's
+   approvals, and any `no-plan-approval` or `closed-unreviewed` row in the log:
+   those are changes nobody signed for.
 5. `bash .claude/scripts/ratchet.sh --list` — every file over the size bar.
 
 Then read the three JSON outputs and write
