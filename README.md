@@ -440,8 +440,10 @@ keeping domain logic away from I/O, single responsibility, grouping by
 capability, shallow coupling, YAGNI, deduplicating policy rather than shape,
 runtime schemas at every boundary (environment variables included), config
 outside code, and flagged rollout. `backend.md` adds timeouts, bounded retries,
-graceful degradation and correlation IDs. `frontend.md` adds the split between
-server state and UI state. `database.md` covers expand, migrate, contract. All
+graceful degradation, correlation IDs, idempotency keys and webhook
+deduplication, and API and event contracts that evolve by expansion.
+`frontend.md` adds the split between server state and UI state, and client-side
+error reporting. `database.md` covers expand, migrate, contract. All
 of them are proportional: an existing convention wins, and a small script is
 not held to a module's standard.
 

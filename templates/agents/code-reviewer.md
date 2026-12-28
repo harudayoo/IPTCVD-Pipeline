@@ -49,7 +49,9 @@ citation and a concrete fix. Cover, in this order:
    generic helper with a single caller (YAGNI); a shared helper that takes a
    flag per caller (a hasty abstraction, so inline it back); business logic
    that builds queries or calls HTTP; one domain importing another's
-   internals, or reaching through a chain of objects. Judge in proportion to
+   internals, or reaching through a chain of objects. A new feature flag with
+   no owner or removal condition in `plan.md`, or a flag whose removal
+   condition has already passed. Judge in proportion to
    the change; `.claude/rules/architecture.md` is the reference.
 6. **Readability** — naming, dead code, comments that explain what rather than
    why.

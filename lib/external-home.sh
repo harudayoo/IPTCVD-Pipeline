@@ -71,7 +71,7 @@ ext_rewrite_docs() {
   local tail='([A-Za-z0-9_.*<>{}/-]*)'
   [ $# -gt 0 ] || return 0
   sed -E -i \
-    -e "s#${pre}\\.claude/(scripts|state|hooks)/${tail}#\\1${q}${h}/.claude/\\2/\\3${q}#g" \
+    -e "s#${pre}\\.claude/(scripts|state|hooks|rules)/${tail}#\\1${q}${h}/.claude/\\2/\\3${q}#g" \
     -e "s#${pre}docs/(specs|reports|adr|handoff|setup)(/${tail})?#\\1${q}${h}/docs/\\2\\3${q}#g" \
     "$@"
 }

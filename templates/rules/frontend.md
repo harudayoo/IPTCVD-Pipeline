@@ -52,6 +52,12 @@ check.
 third-party embed) sits behind its own error boundary and loading state, so a
 slow or failing dependency degrades one panel, not the page.
 
+**Client observability.** Unhandled errors and rejected promises go to the
+project's error reporter, tagged with the release, never swallowed in a
+`catch {}`. When a failed call returned a request or correlation ID, send it
+with the error so the client report and the server log line can be joined.
+Strip PII and tokens before anything leaves the browser.
+
 **States.** Every interactive element implements default, hover, focus-visible,
 active, disabled, loading and error. Every collection implements empty and
 error states.

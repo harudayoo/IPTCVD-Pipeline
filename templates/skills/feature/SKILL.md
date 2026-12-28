@@ -52,6 +52,11 @@ produces the evidence `--red` wants. `--reuse` is demanded only when the change
 creates a file under a declared shared surface, `--deps` only when it edits a
 dependency manifest; the hook names the file that triggered it.
 
+`--reuse` asks whether something already does this job, not whether something
+looks similar. Reuse shared *policy*, such as an auth check or a pricing rule.
+Two components that only share a shape are not a reason to extract a helper.
+Copy once or twice first; see `.claude/rules/architecture.md`.
+
 The final `idle` matters more than it looks: a gate left open stops guarding
 anything, and the next change — possibly next session — silently skips the plan
 requirement. The Stop hook nudges, and CI fails if it is ever committed open.
