@@ -682,7 +682,8 @@ not that the answer is correct. That is still the reviewer's job, and yours.
 
 You approve by sending a message that says only that: `approve plan`,
 `approve verify`, `approve fix` (also `idea`, `test`, `create`, or a bare
-`approve` for whatever is waiting). A note can follow a colon. The
+`approve` for whatever is waiting). A note can follow a colon. The open file or
+selection an editor extension adds in front of it is ignored. The
 `prompt-context` hook writes a row to `.claude/state/approvals.tsv`:
 
 ```

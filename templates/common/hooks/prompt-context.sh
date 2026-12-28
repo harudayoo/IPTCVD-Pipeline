@@ -30,9 +30,36 @@ INPUT=$(cat 2>/dev/null || true)
 # "approve", "approve plan", "Approved.", "approve plan: ship it Monday".
 # The WHOLE prompt has to be the approval. "approved, but rename the column" is
 # a change request, and "should I approve plan?" is a question.
+#
+# typed_text <prompt> -- the prompt without what an editor put in front of it.
+# The VS Code and JetBrains extensions prepend the open file and the selection:
+#   <ide_opened_file>The user opened ...</ide_opened_file>
+#   <ide_selection>The user selected ...</ide_selection>
+# Cut at the LAST closing tag, as Claude Code does. A selection is file content,
+# and a file can hold "</ide_selection>" and "approve plan" on the next line;
+# cutting at the first tag would take that as typed by the user.
+typed_text() {
+  local s="$1" a b
+  case "$s" in
+    "<ide_opened_file>The user "*|"<ide_selection>The user "*) ;;
+    *) printf '%s' "$s"; return 0 ;;
+  esac
+  a="${s##*</ide_opened_file>}"; b="${s##*</ide_selection>}"
+  [ "${#b}" -lt "${#a}" ] && a="$b"
+  # No closing tag at all: nothing here is known to be typed.
+  [ "$a" != "$s" ] || return 0
+  # The shell JSON fallback leaves \n as two characters.
+  while :; do case "$a" in
+    [[:space:]]*) a="${a#?}" ;;
+    '\n'*|'\r'*) a="${a#??}" ;;
+    *) break ;;
+  esac; done
+  printf '%s' "$a"
+}
+
 record_approval() {
   local prompt low what="" note="" phase slug lane gate t target hash who sha dir="$STUDIO_STATE"
-  prompt=$(json_field "$INPUT" prompt)
+  prompt=$(typed_text "$(json_field "$INPUT" prompt)")
   prompt="${prompt%$'\r'}"
   case "$prompt" in *$'\n'*) return 0 ;; esac
   low=$(printf '%s' "$prompt" | tr '[:upper:]' '[:lower:]')
