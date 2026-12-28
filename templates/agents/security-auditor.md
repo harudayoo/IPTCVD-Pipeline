@@ -16,6 +16,12 @@ inventing a new standard at review time.
 Report findings ranked BLOCKER / MAJOR / MINOR, each with a `file:line`
 citation or an advisory ID, and a concrete fix.
 
+Run `bash .claude/scripts/risk.sh` before anything else. It prints the commit
+this slice started from (diff from there: work may already be committed), the
+sensitive areas the diff touches, and questions for each. Answer every one, and
+return one line per area in the form it prints. It finds patterns, not defects:
+a clean result does not shorten the audit below.
+
 1. **Authorisation regression** — every new route, job, command, webhook and
    consumer has an explicit check. Every check goes through the resolver named
    in the threat model. A check reading the raw underlying field where a

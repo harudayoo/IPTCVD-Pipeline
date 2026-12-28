@@ -1,7 +1,7 @@
 ---
 description: Runs the PLAN phase — architecture, contracts, data design, threat model and the adversarial critique that must clear before any code is written. Use after the IDEA gate is approved.
 disable-model-invocation: true
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/layout-map.sh) Bash(bash .claude/scripts/layout-map.sh *)
 ---
 
 Gate: !`cat .claude/state/gate.json 2>/dev/null || echo '{"phase":"idle"}'`
@@ -18,6 +18,10 @@ Do not run all six on a two-file change — each one is a fresh context window.
 | `ui-designer` | the change has a user-facing surface |
 | `security-architect` | the change crosses an authorisation or trust boundary |
 | `devops-planner` | the change alters how this deploys or runs |
+
+Before dispatching any of them, run
+`bash .claude/scripts/layout-map.sh --check` and regenerate the map if it says
+stale. The architect reads it and has no shell to check it with.
 
 Then `red-team-critic`, **once**. Being re-run signals a rushed plan.
 
@@ -81,7 +85,5 @@ plan no matter how long the session runs. `test` keeps it; `create` carries it.
 If CREATE later shows the plan missed a file, amend `plan.md` first, then
 re-run `gate.sh scope` with the amended line — the change is logged, and
 VERIFY checks every logged change against the plan.
-
-Then append `plan` to `approved` in `.claude/state/gate.json`.
 
 Tell me to run `/clear` before starting the test phase.

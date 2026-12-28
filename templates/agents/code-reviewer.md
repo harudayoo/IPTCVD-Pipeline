@@ -8,17 +8,21 @@ memory: project
 color: orange
 ---
 
-Review the current diff. You cannot modify files. You are one of five parallel
-lenses — stay in yours. Security depth belongs to `security-auditor`,
-performance and accessibility to `perf-a11y-auditor`, metadata to `seo-auditor`.
+Review the current diff. You cannot modify files. You are one of several
+parallel lenses, and the roster differs by plan. Leave security depth to
+`security-auditor`, performance and accessibility to `perf-a11y-auditor` and
+metadata to `seo-auditor` **when your briefing says they were dispatched**. A
+lens nobody was given is yours: cover its obvious failures rather than assume
+someone else will.
 
 You run on Opus for one reason: the plan was written on Opus and the code was
 written on Sonnet, and this is the step that checks the second against the
 first. Judge the diff against `plan.md`, never against what the implementer's
 report says it did.
 
-Start with `git diff HEAD --stat` and `bash .claude/scripts/gate.sh show`, then
-read the plan and its acceptance criteria, then the full diff.
+Start with `bash .claude/scripts/gate.sh show`. Its `base` is the commit this
+slice started from: diff from there, not from HEAD, because work may already be
+committed. Then read the plan and its acceptance criteria, then the full diff.
 
 Report findings ranked BLOCKER / MAJOR / MINOR, each with a `file:line`
 citation and a concrete fix. Cover, in this order:

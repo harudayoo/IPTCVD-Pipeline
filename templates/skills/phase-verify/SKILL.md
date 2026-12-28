@@ -1,7 +1,7 @@
 ---
 description: Runs the VERIFY phase — five read-only auditors dispatched in parallel, each returning severity-ranked findings with evidence. Use after the CREATE gate is approved.
 disable-model-invocation: true
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/risk.sh) Bash(bash .claude/scripts/risk.sh *)
 ---
 
 Gate: !`cat .claude/state/gate.json 2>/dev/null || echo '{"phase":"idle"}'`
@@ -30,8 +30,27 @@ CREATE — see "Where findings go" below — not through a source edit made here
 | `perf-a11y-auditor` | Core Web Vitals, axe, keyboard, breakpoints | no UI change |
 | `seo-auditor` | metadata, headings, structured data, crawlability | no public route |
 
+Tell each one which of the others you dispatched. A reviewer that assumes a
+skipped lens is covered leaves a gap nobody reports.
+
 Each returns findings ranked BLOCKER / MAJOR / MINOR, each citing `file:line`
 or an advisory ID, plus evidence paths.
+
+## Risk areas
+
+`gate.sh advance verify` reads the diff's changed lines and names any sensitive
+area it touches: auth, payments, personal data, data access, migrations,
+endpoints, code execution, secrets, dependencies. When it names none, verify as
+usual. When it does:
+
+- Brief `security-auditor` to run `bash .claude/scripts/risk.sh` and answer
+  every question it prints, on top of its normal audit.
+- Record the answers in `verification.md`, one line per area, in the form
+  `risk.sh` prints. `PASS` must cite the `file:line` that makes it safe.
+  `n/a` must say why, and is a fair answer to a false match.
+- Show me those lines when you ask for approval. `gate.sh advance document`
+  refuses while an area is unanswered or a BLOCKER is open. It cannot judge
+  whether an answer is true; you and I do that.
 
 ## Required output
 
@@ -68,6 +87,3 @@ Then close the gate to source:
 ```bash
 bash .claude/scripts/gate.sh advance document
 ```
-
-Then update `.claude/state/gate.json`: append
-`verify` to `approved`.

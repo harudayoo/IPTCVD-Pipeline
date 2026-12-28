@@ -65,6 +65,4 @@ Source is **read-only** once verify starts — gate-check.sh refuses an Edit in
 any phase but `create`. A review finding worth fixing re-opens source with
 `gate.sh advance create`, not a direct edit made mid-verify.
 
-Then append `create` to `approved` in `.claude/state/gate.json`.
-
 Tell me to run `/clear` before starting the verify phase.

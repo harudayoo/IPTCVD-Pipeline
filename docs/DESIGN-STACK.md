@@ -237,9 +237,9 @@ and third-party skills are always separable in both directions.
 
 | Tier | Skills already installed | Add | Reasoning |
 |---|---|---|---|
-| **Pro** | 7 | `frontend-design` | The listing budget is the binding constraint, and one Opus call per feature leaves no room for design debate |
-| **Max** | 9 | `frontend-design` + `emil-design-eng` | Two narrow additions sit comfortably |
-| **Max 20x** | 14 | those two, **plus at most one** system skill | Already near the listing cap — the third must either displace something or justify itself with `/context` numbers |
+| **Pro** | 8 | `frontend-design` | The listing budget is the binding constraint, and one Opus call per feature leaves no room for design debate |
+| **Max** | 10 | `frontend-design` + `emil-design-eng` | Two narrow additions sit comfortably |
+| **Max 20x** | 15 | those two, **plus at most one** system skill | Already near the listing cap — the third must either displace something or justify itself with `/context` numbers |
 
 Max 20x is the tier where this discipline matters most, which is the opposite of
 what the roster size suggests. Twenty-four agents and fourteen skills is already

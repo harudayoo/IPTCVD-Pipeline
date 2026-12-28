@@ -127,6 +127,14 @@ jobs:
           if (Get-ChildItem -Force "$w\repo" | Where-Object Name -ne '.git' | Where-Object Name -ne 'src') { throw "install.ps1 wrote into the repository" }
           if (-not (Test-Path "$w\pipe home\iptcvd-claude.ps1")) { throw "no PowerShell launcher" }
 
+  risk:
+    name: Risk · a sensitive diff is seen and answered for
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every area, its look-alikes, and the gate behind it
+        run: bash test/risk.sh
+
   ratchet:
     name: Ratchet · does it actually ratchet
     runs-on: ubuntu-latest

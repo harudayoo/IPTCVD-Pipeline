@@ -2,7 +2,7 @@
 description: Runs a change through the Idea, Plan, Test, Create, Verify, Document pipeline one gate at a time. Use to start any feature, bug fix, or non-trivial change.
 disable-model-invocation: true
 argument-hint: [description of the change]
-allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/layout-map.sh) Bash(bash .claude/scripts/layout-map.sh *)
+allowed-tools: Bash(git status *) Bash(git diff *) Bash(git log *) Bash(cat .claude/state/gate.json) Bash(bash .claude/scripts/gate.sh *) Bash(bash .claude/scripts/risk.sh) Bash(bash .claude/scripts/risk.sh *) Bash(bash .claude/scripts/layout-map.sh) Bash(bash .claude/scripts/layout-map.sh *)
 ---
 
 Feature: $ARGUMENTS
@@ -32,7 +32,9 @@ Writing `{"phase":"create"}` directly sets the phase and **erases** the slice's
 everything correctly — and the error appears one phase later than the mistake.
 
 ```bash
-bash .claude/scripts/gate.sh plan            # phases that keep source blocked
+bash .claude/scripts/gate.sh next            # what is missing, and the next command
+
+bash .claude/scripts/gate.sh plan --slug <slug>   # phases that keep source blocked
 bash .claude/scripts/gate.sh test
 bash .claude/scripts/gate.sh scope "<plan.md's Scope: line>"   # the file map, enforced
 
@@ -61,9 +63,26 @@ The final `idle` matters more than it looks: a gate left open stops guarding
 anything, and the next change — possibly next session — silently skips the plan
 requirement. The Stop hook nudges, and CI fails if it is ever committed open.
 
-The slug and approved list are still recorded in `.claude/state/gate.json`
-alongside these; only the `phase` field and the notes belong to `gate.sh`.
+Never edit `.claude/state/gate.json` yourself: the settings deny it. `gate.sh`
+holds the slice's name and notes, and logs every transition.
 
+
+## Risk areas
+
+`gate.sh advance verify` reads the diff's changed lines and names any sensitive
+area it touches: auth, payments, personal data, data access, migrations,
+endpoints, code execution, secrets, dependencies. When it names none, verify as
+usual. When it does:
+
+- Dispatch `reviewer` a second time for security only, briefed to run
+  `bash .claude/scripts/risk.sh` and answer every question it prints. One
+  reviewer covering everything skims exactly these.
+- Record the answers in `verification.md`, one line per area, in the form
+  `risk.sh` prints. `PASS` must cite the `file:line` that makes it safe.
+  `n/a` must say why, and is a fair answer to a false match.
+- Show me those lines when you ask for approval. `gate.sh advance document`
+  refuses while an area is unanswered or a BLOCKER is open. It cannot judge
+  whether an answer is true; you and I do that.
 
 ## Delegation briefing template
 
@@ -76,6 +95,10 @@ Every delegation must include:
     CONTEXT YOU NEED: <3-6 bullets, including file paths already discovered>
     DONE MEANS: <the artifact path that must exist>
     DO NOT: <2-3 things that would make this a rejected result>
+
+Before dispatching the plan phase, run
+`bash .claude/scripts/layout-map.sh --check` and regenerate the map if it says
+stale. The planning agent reads it and has no shell to check it with.
 
 The CONTEXT line matters most. Every file path handed over is a search the
 subagent does not have to run.

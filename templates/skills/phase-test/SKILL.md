@@ -84,7 +84,5 @@ logged as `red-manual` rather than `red-recorded` in `gate-log.tsv`, so
 surface; `--deps` only when it edits a dependency manifest. The hook will tell
 you which one it wants, and name the file that triggered it.
 
-Then append `test` to `approved` in `.claude/state/gate.json`.
-
 The gate hook opens source files for writing at this point. That is the whole
 purpose of this phase.
