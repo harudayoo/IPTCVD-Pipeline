@@ -410,7 +410,7 @@ case "$CMD" in
     if [ "$CMD" = idle ]; then
       case "$PHASE_WAS" in create|verify)
         if find_risk && [ -n "$RISK" ] && [ -n "$(unanswered)" ]; then
-          echo "warning: closing with no security answer on: ${RISK//,/, }. Do not ship this diff yet." >&2
+          echo "warning: closing with no review answer on: ${RISK//,/, }. Do not ship this diff yet." >&2
           studio_log_gate gate.sh RISK "$PHASE_WAS" "${SLUG:--}" "closed-unreviewed: $RISK"
         fi ;;
       esac

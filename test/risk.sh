@@ -141,10 +141,10 @@ ans $'- auth: PASS src/d.ts:1 resolver is used\n- payments: n/a: only a label ch
 $GS advance document --slug dues >/dev/null 2>&1; say "approve verify"
 rc "and can be named on the way, then approved" 0 $GS advance document
 $GS idle >/dev/null; $GS create "${N[@]}" >/dev/null
-has "idle warns when a risky diff leaves unreviewed" "no security answer on: auth, payments" $GS idle
+has "idle warns when a risky diff leaves unreviewed" "no review answer on: auth, payments" $GS idle
 grep -q 'closed-unreviewed' .claude/state/gate-log.tsv && ok "and logs it" || bad "and logs it" closed-unreviewed none
 $GS create "${N[@]}" >/dev/null
-has "and advance idle is no way round it" "no security answer on: auth, payments" $GS advance idle
+has "and advance idle is no way round it" "no review answer on: auth, payments" $GS advance idle
 clean
 
 head_ "7. The /fix lane is judged on contents"
@@ -162,10 +162,152 @@ lane 'export const done = isAdmin'
 has "a neutral file name does not hide an auth change" "small-fix lane does not cover" $GS advance verify
 [ "$(sed 's/.*"phase":"\([a-z]*\)".*/\1/' .claude/state/gate.json)" = create ] && ok "and the lane stays where it was" || bad "and the lane stays where it was" create "$(cat .claude/state/gate.json)"
 
-head_ "8. When it cannot tell"
+head_ "8. What will not hold up under load"
+$GS idle >/dev/null 2>&1; clean
+# scale <area|none> <what> : source on stdin, all of it new. Judged on the three
+# scale areas alone; the security areas have their own sections.
+only() { names | tr ' ' '\n' | grep -E '^(unbounded-read|call-in-loop|no-timeout)$' | tr '\n' ' ' | sed 's/ $//'; }
+scale() { local got; cat > src/new.ts; got=$(only); [ "${got:-none}" = "$1" ] && ok "$1: $2" || bad "$2" "$1" "${got:-none}"; rm -f src/new.ts; }
+scale unbounded-read "a list query with no limit" <<'X'
+const rows = await prisma.dues.findMany({
+  where: { chapterId },
+})
+X
+scale none "its limit three lines down" <<'X'
+const rows = await prisma.dues.findMany({
+  where: { chapterId },
+  orderBy: { id: "asc" },
+  take: pageSize,
+})
+X
+scale unbounded-read "the next statement's limit is not this one's" <<'X'
+const rows = await prisma.dues.findMany({ where })
+const limit = 10
+X
+scale none "a limit earlier in the chain" <<'X'
+$rows = Dues::where("chapter", $id)
+    ->limit(50)
+    ->get();
+X
+scale unbounded-read "a chain with none" <<'X'
+$rows = Dues::where("chapter", $id)
+    ->orderBy("id")
+    ->get();
+X
+scale unbounded-read "SQL over several lines" <<'X'
+const q = `
+  SELECT id, total
+  FROM dues
+  ORDER BY id`
+X
+scale none "SQL with a LIMIT at the end" <<'X'
+const q = `
+  SELECT id, total
+  FROM dues
+  ORDER BY id
+  LIMIT 50`
+X
+scale none "a count reads one row" <<<'const q = "SELECT count(*) FROM dues"'
+scale none "so does a lookup by id" <<<'const q = "SELECT * FROM dues WHERE id = $1"'
+scale unbounded-read "Django" <<<'rows = Dues.objects.filter(chapter=c)'
+scale none "a Django slice" <<<'rows = Dues.objects.filter(chapter=c)[:50]'
+scale none "a query that ends in exists" <<<'if Voucher.objects.filter(code=code).exists():'
+scale none "an array find is not a query" <<<'const x = rows.find((r) => r.id === id)'
+scale none "nor is Promise.all" <<<'const r = await Promise.all(jobs)'
+scale none "an import is not SQL" <<<'import { select } from "./dom"'
+
+scale call-in-loop "a query for each row" <<'X'
+for (const d of dues) {
+  if (d.open) {
+    const m = await db.member.findUnique({ where: { id: d.memberId } })
+  }
+}
+X
+scale call-in-loop "a brace on its own line" <<'X'
+foreach ($dues as $d)
+{
+    $m = Member::find($d->member_id);
+}
+X
+scale call-in-loop "Python" <<'X'
+for d in dues:
+    m = Member.objects.get(pk=d.member_id)
+X
+scale call-in-loop "a map over several lines" <<'X'
+const out = await Promise.all(
+  dues.map(async (d) => {
+    return repo.findOne(d.memberId)
+  }),
+)
+X
+scale call-in-loop "a map on one line" <<<'const out = dues.map((d) => repo.findOne(d.memberId))'
+scale none "the query that feeds the loop runs once" <<'X'
+for (const d of await repo.findOne(id)) {
+  total += d.amount
+}
+const last = await repo.findOne(id)
+X
+scale none "so does one that feeds a map" <<<'const out = (await repo.findOne(id)).rows.map((r) => r.total)'
+scale none "a comment is not a loop" <<'X'
+// for each row, below
+  const m = await repo.findOne(id)
+X
+printf 'async function f(ids) {\n    const m = await repo.findOne(id)\n}\nconst all = await repo.findMany()\n' > src/loop.ts; git add -A; git commit -qm loop
+printf 'async function f(ids) {\n  for (const id of ids) {\n    const m = await repo.findOne(id)\n  }\n}\nconst all = await repo.findMany()\n' > src/loop.ts
+[ "$(only)" = call-in-loop ] && ok "call-in-loop: a new loop around an old query" || bad "a new loop around an old query" call-in-loop "$(only)"
+git reset -q --hard; echo '// note' >> src/loop.ts
+[ -z "$(only)" ] && ok "none: old code nobody touched" || bad "old code nobody touched" none "$(only)"
+clean
+
+scale no-timeout "an outbound call" <<<'const r = await fetch(url)'
+scale no-timeout "Python requests" <<<'r = requests.get(url)'
+scale none "with a timeout further down" <<'X'
+const r = await fetch(url, {
+  method: "POST",
+  signal: AbortSignal.timeout(5000),
+})
+X
+scale none "the browser calling its own server" <<<'const r = await fetch("/api/dues")'
+scale none "a method that happens to be called fetch" <<<'const r = cache.fetch(key)'
+scale none "a method being defined as fetch" <<'X'
+class Client {
+  get fetch() { return this.f }
+  async fetch(url) {
+    return this.f(url)
+  }
+}
+X
+scale no-timeout "a call whose options follow" <<'X'
+  await fetch(url, {
+    method: "POST",
+  })
+X
+scale "call-in-loop no-timeout" "an API call for each row is both" <<'X'
+for (const d of dues) {
+  await fetch(d.url)
+}
+X
+printf 'const rows = await prisma.dues.findMany({ where })\r\n' > "src/a:b é.ts"
+has "an odd file name and CRLF, with its line" "src/a:b é.ts:1 +const rows" $RS
+rm -f "src/a:b é.ts"
+echo 'const r = await fetch(url)' > src/new.ts
+has "the questions come with it" "How long can this wait" $RS
+N=(--problem "Dues export drops the currency column" --red "n/a: fixture with no behaviour to pin")
+$GS plan --slug dues >/dev/null; mkdir -p docs/specs/dues; echo "# Plan" > docs/specs/dues/plan.md; say "approve plan"; $GS create "${N[@]}" >/dev/null; $GS advance verify >/dev/null
+echo 'const r = await fetch(url)' >> src/d2.ts
+ans '# nothing said'
+rc "the gate holds review until it is answered" 1 $GS advance document
+ans '- no-timeout: PASS src/d2.ts:1 the client wraps every call in 5 s'
+rc "and lets it go once it is" 0 $GS advance document
+$GS idle >/dev/null 2>&1; clean
+
+head_ "9. When it cannot tell"
+# An ordinary fix, open and green: nothing but the missing file can refuse it.
+lane 'export const done = 1'
 mv .claude/scripts/risk.sh .claude/scripts/risk.off
 rc "a missing risk.sh refuses, not waves through" 1 $GS advance verify
 mv .claude/scripts/risk.off .claude/scripts/risk.sh
+rc "and with it back, the same slice goes through" 0 $GS advance verify
 rm -rf .git
 rc "no git repository is its own exit code" 3 $RS --names
 

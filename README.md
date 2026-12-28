@@ -662,13 +662,27 @@ expensive plan: nothing left to interpret is nothing to interpret differently.
 and removed, from the commit it started on. It looks for authentication,
 payments, personal data, data access, migrations, endpoints, code execution,
 secrets and dependencies. A change that touches none of them costs nothing
-extra. One that does gets a security pass with specific questions, and cannot
+extra. One that does gets a review pass with specific questions, and cannot
 leave VERIFY until `verification.md` answers for each area:
 
 ```
 - auth: PASS src/services/dues.ts:41 goes through DuesScope, tenant from session
 - payments: n/a: "invoice" is a column label in the export
 ```
+
+It also reads the code around each changed line for three things that work in a
+demo and fail under real traffic:
+
+| Area | Looks for | Asks |
+|---|---|---|
+| `unbounded-read` | a list query with no limit | how many rows at the planned size, and what caps it |
+| `call-in-loop` | a query or API call made once per row | how many calls for 1,000 rows, and can it be one |
+| `no-timeout` | an outbound call that can hang | how long it waits, and what the user sees |
+
+They are answered the same way, against the **Scale** line in the plan: the rows
+and requests you expect now and in two years. It reads code, not traffic. It
+runs no query and no load test, cannot tell whether an index exists, and does
+not see a query hidden behind a helper or a lazy relation read in a loop.
 
 `gate.sh idle` still lets unfinished work stop, but warns and logs
 `closed-unreviewed` when a risky diff leaves without answers.
@@ -821,7 +835,7 @@ escaped per 10 shipped: 1.5  (4 of 26)
 
 Where the escaped ones came from:
   phase that missed it   review (3), test (1)
-  sensitive area         data-access (2), auth (1)
+  risk area              data-access (2), auth (1)
   slice                  dues-export (2), invoice-csv (1)
   origin unknown         1
 ```

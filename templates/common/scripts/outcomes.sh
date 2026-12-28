@@ -74,6 +74,6 @@ LC_ALL=C sort -u "$F" | awk -F'\t' '
     if (W) printf "\nescaped per 10 shipped: %.1f  (%d of %d)\n", 10 * E / W, E, W
     if (W < 10) print "Under 10 changes shipped: too few to call this a trend."
     if (E) { print "\nWhere the escaped ones came from:"
-      top(miss, "phase that missed it"); top(area, "sensitive area"); top(from, "slice")
+      top(miss, "phase that missed it"); top(area, "risk area"); top(from, "slice")
       if (U) printf "  %-22s %d\n", "origin unknown", U }
   }'

@@ -13,7 +13,7 @@ Review the current diff. You cannot modify files.
 Start with `bash .claude/scripts/risk.sh`: it prints the commit this slice
 started from and any sensitive area the diff touches, with questions. Diff from
 that commit, since work may already be committed, then read the plan and its
-acceptance criteria. If your briefing is security only, answer every question
+acceptance criteria. If your briefing is the risk areas only, answer every question
 and return one line per area in the form it prints.
 
 Report findings ranked BLOCKER / MAJOR / MINOR, each with a `file:line`
