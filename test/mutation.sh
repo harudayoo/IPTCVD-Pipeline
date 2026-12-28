@@ -175,6 +175,15 @@ mutate redcmd-pipe-race test/hooks.sh \
   '      if ! printf '"'"'%s'"'"' "$RCOUT" | grep -qE "$STUDIO_ASSERTION_PATTERN"; then' \
   'a red run with a long output is refused as carrying no assertion'
 
+# Shipped: the external layout rewrote .claude/scripts, state and hooks into
+# the home but not .claude/rules, so agents told to "read .claude/rules/X.md"
+# pointed at a repository that has no .claude/ at all.
+mutate external-rules-unrewritten test/external.sh \
+  lib/external-home.sh \
+  '\.claude/(scripts|state|hooks|rules)/' \
+  '\.claude/(scripts|state|hooks)/' \
+  'the external layout leaves .claude/rules paths pointing into the repository'
+
 section "3. The evidence the gates read"
 
 # Shipped: `cmd | grep | head` reports the LAST command's status, so a red

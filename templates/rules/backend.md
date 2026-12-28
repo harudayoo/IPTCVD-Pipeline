@@ -52,7 +52,19 @@ and exponential backoff plus jitter. A dependency the core flow does not need
 (recommendations, analytics, enrichment) fails soft: log it, return the core
 result, and don't turn its outage into ours.
 
-**Idempotency.** Anything a client can retry must be safe to retry.
+**Idempotency.** Anything a client can retry must be safe to retry. A write
+that creates or charges something takes an idempotency key, stores the outcome
+against it for a stated window, and returns that same outcome on a repeat
+instead of acting twice. Webhook and queue consumers deduplicate on the
+sender's event ID, because every provider delivers at least once.
+
+**Contracts evolve by expansion.** API responses, request bodies and event or
+message payloads change the same way schemas do: add first, migrate readers and
+writers, remove last. Old and new clients run side by side during every
+deploy, and a mobile client can stay old for months. Removing, renaming or
+narrowing a field, or making an optional one required, is a breaking change
+even when nothing in this repository reads it. It needs a new version or a
+deprecation window that the plan states.
 
 **Async work.** Anything that sends an email/SMS/push notification or does
 bulk processing is queued, not run inline in the request cycle — a slow

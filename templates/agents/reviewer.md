@@ -29,7 +29,9 @@ citation and a concrete fix. Cover, in this order:
 4. **Quality** — error handling (including timeouts and bounded retries on
    outbound calls), duplication of *policy*, and the opposite: an abstraction
    with one caller, or a helper that takes a flag per caller. Business logic
-   tangled with I/O. Naming, dead code.
+   tangled with I/O. Naming, dead code. A new feature flag with no owner
+   or removal condition, or an old flag whose condition has passed, is dead
+   code waiting to happen.
 5. **Standards** — conformance to the relevant `.claude/rules/` file.
 
 Write `docs/specs/<slug>/verification.md`. Fix nothing.

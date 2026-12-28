@@ -59,7 +59,7 @@ grep -q -- '--add-dir' "$HOME_D/iptcvd-claude" && grep -q -- '--settings' "$HOME
   || no "the launcher loads settings, skills/agents and CLAUDE.md from the home"
 
 hd "2. Nothing the pipeline tells the model points at a path this layout lacks"
-LEFT=$(grep -rlE --include='*.md' '(^|[^A-Za-z0-9_./~-])(\.claude/(scripts|state|hooks)/|docs/(specs|reports|adr|handoff|setup)/)' \
+LEFT=$(grep -rlE --include='*.md' '(^|[^A-Za-z0-9_./~-])(\.claude/(scripts|state|hooks|rules)/|docs/(specs|reports|adr|handoff|setup)/)' \
          "$HOME_D/.claude/agents" "$HOME_D/.claude/skills" "$HOME_D/.claude/rules" "$HOME_D/CLAUDE.md" 2>/dev/null \
        | grep -v '\.py$' || true)
 [ -z "$LEFT" ] && ok "skills, agents, rules and CLAUDE.md name the home's paths" \
