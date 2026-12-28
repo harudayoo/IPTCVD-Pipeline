@@ -934,6 +934,9 @@ rc_is "the lane cannot reach verify while red"    1 $GS advance verify
 printf '#!/usr/bin/env bash\nexit 0\n' > lane-runner.sh
 rc_is "the lane reaches verify once green"        0 $GS advance verify
 says  "next asks the lane for one review" "one review"
+# The approval still stands here, so only the red record can say no: a test that
+# has already gone green is no longer evidence of anything broken.
+rc_is "fix does not reopen on a test that is now green" 1 $GS fix --problem "$P"
 $GS idle >/dev/null 2>&1
 grep -q "$(printf 'PHASE\tverify')" .claude/state/gate-log.tsv && grep -q "$(printf 'PHASE\tidle')" .claude/state/gate-log.tsv \
   && pass "each transition is logged" || fail "each transition is logged" "PHASE rows" "$(cat .claude/state/gate-log.tsv)"
