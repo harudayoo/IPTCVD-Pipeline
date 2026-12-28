@@ -1,7 +1,7 @@
 ---
 description: Generates the monthly codebase, documentation and pipeline-compliance health report. Use at month end or when asked for a project health report.
 disable-model-invocation: true
-allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/audit.py *) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/gate.sh approvals*) Bash(bash .claude/scripts/ratchet.sh --list) Bash(bash .claude/scripts/savings.sh *)
+allowed-tools: Bash(python3 ${CLAUDE_SKILL_DIR}/scripts/audit.py *) Bash(git *) Bash(bash .claude/scripts/gate.sh log*) Bash(bash .claude/scripts/gate.sh approvals*) Bash(bash .claude/scripts/outcomes.sh) Bash(bash .claude/scripts/outcomes.sh *) Bash(bash .claude/scripts/ratchet.sh --list) Bash(bash .claude/scripts/savings.sh *)
 argument-hint: [YYYY-MM]
 ---
 
@@ -10,6 +10,10 @@ argument-hint: [YYYY-MM]
    `bash .claude/scripts/gate.sh approvals` for who approved what. List this
    month's approvals in the report, and any `no-plan-approval` or
    `closed-unreviewed` row in the log: those are changes nobody signed for.
+   Then `bash .claude/scripts/outcomes.sh`, for an **Outcomes** section: how
+   many bugs escaped to a client or production, the trend, and the phase that
+   missed most of them. Name one change to that phase. Repeat its warning about
+   small numbers when it prints one; do not read a trend into them.
 3. Run `bash .claude/scripts/ratchet.sh --list` for files over the size bar.
 3b. Run `bash .claude/scripts/savings.sh --record $ARGUMENTS` — records this
     month's totals to `docs/reports/savings/<you>.tsv` (idempotent; safe to

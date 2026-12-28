@@ -153,7 +153,7 @@ lane() { # lane <source line>
   echo 'test' > src/x.test.ts
   $GS test --red-cmd 'grep -q done src/svc.ts || { echo FAIL; false; }' >/dev/null
   $GS scope src/svc.ts >/dev/null; say "approve fix"
-  $GS fix --problem "Dues export drops the currency column" >/dev/null
+  $GS fix --problem "Dues export drops the currency column" --found-by developer --from unknown >/dev/null
   printf '%s\n' "$1" >> src/svc.ts
 }
 lane 'export const done = 1'

@@ -209,6 +209,10 @@ fi
   && pass "risk.sh is installed" \
   || fail "risk.sh is installed - without it no slice can enter verify"
 
+[ -f .claude/scripts/outcomes.sh ] \
+  && pass "outcomes.sh is installed" \
+  || fail "outcomes.sh is installed"
+
 head_ "3e. Levers that are measured, not just claimed"
 # Output filtering is the largest token saving here and /clear between phases
 # is the largest one nothing can enforce. Both were asserted in prose and

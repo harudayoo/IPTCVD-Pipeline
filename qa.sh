@@ -280,7 +280,7 @@ if grep -qE '^### [A-Z][a-z]+ test layers' README.md; then
   nlayers=$(awk '/^### [A-Z][a-z]+ test layers/{f=1;next} f&&/^\| `\.\//{n++} f&&/^$/&&n{print n;exit}' README.md)
   said=$(grep -oE '^### ([A-Z][a-z]+) test layers' README.md | awk '{print tolower($2)}')
   case "$nlayers" in
-    5) want=five ;; 6) want=six ;; 7) want=seven ;; 8) want=eight ;; 9) want=nine ;; 10) want=ten ;; *) want="" ;;
+    5) want=five ;; 6) want=six ;; 7) want=seven ;; 8) want=eight ;; 9) want=nine ;; 10) want=ten ;; 11) want=eleven ;; *) want="" ;;
   esac
   if [ -z "$want" ]; then
     warn "README test-layer heading: $nlayers rows is past the words this check knows"
@@ -472,6 +472,20 @@ elif [ -f test/approvals.sh ]; then
   fi
 else
   fail "test/approvals.sh exists"
+fi
+
+# The outcome report is read as "is this working". A wrong count there is worse
+# than no count.
+if [ "$QA_SKIP_SUITES" = 1 ]; then
+  :
+elif [ -f test/outcomes.sh ]; then
+  if bash test/outcomes.sh >/dev/null 2>&1; then
+    pass "each closed slice is counted once, as what it was"
+  else
+    fail "test/outcomes.sh fails -- run it directly"
+  fi
+else
+  fail "test/outcomes.sh exists"
 fi
 
 # A standard with no measurement is a preference. The ratchet is what turns the

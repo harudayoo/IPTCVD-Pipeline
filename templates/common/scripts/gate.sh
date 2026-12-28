@@ -23,6 +23,9 @@
 #     [--deps   "no date helper here; hand-rolled the same parser in 3 places"] \
 #     [--scope  "src/services/dues.ts,src/http/DuesController.ts,src/dues/*"]
 #
+#     # when the change fixes a bug, `create` takes the same --found-by, --from
+#     # and --missed as `fix` below; outcomes.sh reports them
+#
 #   bash .claude/scripts/gate.sh scope "src/services/dues.ts,src/dues/*"
 #     # replace the file map on record, keeping every note; logged as a SCOPE
 #     # row with the old and new map, so a widened scope is visible at VERIFY
@@ -32,10 +35,13 @@
 #   bash .claude/scripts/gate.sh plan --slug dues-export
 #     # names the slice; docs/specs/<slug>/ is where `next` looks for artifacts
 #
-#   bash .claude/scripts/gate.sh fix --problem "..."
+#   bash .claude/scripts/gate.sh fix --problem "..." \
+#     --found-by client|production|qa|developer --from <slug>|before|unknown \
+#     [--missed plan|test|review|risk-check]
 #     # the small-fix lane (/fix): opens source on a RECORDED red test, the
-#     # user's approval, and the files already named with `scope`, at most three exact paths: no globs, no migrations, nothing named like auth,
-#     # payment or data-access code. No plan phase. Anything else is refused.
+#     # user's approval, and the files already named with `scope`: at most three
+#     # exact paths, no globs, no migrations, nothing named like auth, payment
+#     # or data-access code. No plan phase. Anything else is refused.
 #
 #   bash .claude/scripts/gate.sh advance verify   # next phase, SAME notes --
 #                                          # also re-runs red_cmd and re-hashes
@@ -153,6 +159,10 @@ write_gate() {
     [ -n "${SLUG:-}" ]      && printf ',"slug":"%s"'      "$(esc "$SLUG")"
     [ -n "${BASE:-}" ]      && printf ',"base":"%s"'      "$(esc "$BASE")"
     [ -n "${RISK:-}" ]      && printf ',"risk":"%s"'      "$(esc "$RISK")"
+    [ "${ROUNDS:-0}" != 0 ] && printf ',"rounds":"%s"'    "$ROUNDS"
+    [ -n "${FOUND_BY:-}" ]  && printf ',"found_by":"%s"'  "$(esc "$FOUND_BY")"
+    [ -n "${ORIGIN:-}" ]    && printf ',"origin":"%s"'    "$(esc "$ORIGIN")"
+    [ -n "${MISSED:-}" ]    && printf ',"missed":"%s"'    "$(esc "$MISSED")"
     [ -n "${LANE:-}" ]      && printf ',"lane":"%s"'      "$(esc "$LANE")"
     [ -n "${PROBLEM:-}" ]   && printf ',"problem":"%s"'   "$(esc "$PROBLEM")"
     [ -n "${RED:-}" ]       && printf ',"red":"%s"'       "$(esc "$RED")"
@@ -300,10 +310,66 @@ leaving_verify() {
   case "$(studio_approval_state plan "$SLUG")" in changed) need_approval plan || return 1 ;; esac
 }
 
+# bug_flag <flag> <value> -- sets one of the three facts a bug fix carries.
+# Returns 2 when the flag is not one of them.
+bug_flag() {
+  case "$1" in
+    --found-by) FOUND_BY="$2"
+      case "$2" in client|production|qa|developer) return 0 ;; esac
+      echo "refusing: --found-by is one of client, production, qa, developer." >&2; return 1 ;;
+    --missed) MISSED="$2"
+      case "$2" in plan|test|review|risk-check) return 0 ;; esac
+      echo "refusing: --missed is one of plan, test, review, risk-check." >&2; return 1 ;;
+    --from) ORIGIN="$2"
+      case "$2" in before|unknown) return 0 ;; esac
+      # A slug nobody has shipped is a typo, and a typo here is a bug counted
+      # against work that does not exist.
+      if [ -n "$2" ]; then
+        valid_slug "$2" || return 1
+        [ -d "$STUDIO_HOME/docs/specs/$2" ] && return 0
+        awk -F'\t' -v s="$2" '$2 == s { f = 1 } END { exit !f }' "$STUDIO_STATE/outcomes.tsv" 2>/dev/null && return 0
+      fi
+      echo "refusing: --from '$2' is not a slice on record. Use its docs/specs/<slug>, or" >&2
+      echo "  'before' (older than the pipeline), or 'unknown'." >&2
+      return 1 ;;
+  esac
+  return 2
+}
+
+# bug_complete -- half an answer would be counted as something it is not.
+bug_complete() {
+  [ -n "$FOUND_BY" ] && [ -n "$ORIGIN" ] && return 0
+  [ -z "$FOUND_BY$ORIGIN$MISSED" ] && [ "$1" != required ] && return 0
+  echo "refusing: a bug fix says who found it and what it came from:" >&2
+  echo "    --found-by client|production|qa|developer  --from <slug>|before|unknown" >&2
+  return 1
+}
+
+# record_outcome -- one row per slice that ran to its end. outcomes.sh reads it.
+record_outcome() {
+  local sha; sha=$(git rev-parse -q --verify HEAD 2>/dev/null) || sha="-"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+    "${SLUG:--}" "${LANE:-full}" "${ROUNDS:-0}" "$(r="${RISK%,}"; printf '%s' "${r:--}")" "${FOUND_BY:--}" \
+    "${ORIGIN:--}" "${MISSED:-$([ -n "$FOUND_BY" ] && echo unclear || echo -)}" "$sha" "$(printf '%s' "$PROBLEM" | tr '\t\r\n' '   ')" \
+    >> "$STUDIO_STATE/outcomes.tsv" 2>/dev/null \
+    || echo "warning: could not write outcomes.tsv; this slice is not counted." >&2
+}
+
 CMD="${1:-show}"
 [ $# -gt 0 ] && shift
-PHASE_WAS=""; SLUG=""; LANE=""; BASE=""; RISK=""
-if [ -f "$GATE" ]; then PHASE_WAS=$(read_key phase); SLUG=$(read_key slug); BASE=$(read_key base); fi
+PHASE_WAS=""; SLUG=""; LANE=""; BASE=""; RISK=""; ROUNDS=""; FOUND_BY=""; ORIGIN=""; MISSED=""
+if [ -f "$GATE" ]; then
+  PHASE_WAS=$(read_key phase); SLUG=$(read_key slug); BASE=$(read_key base)
+  # These follow the slice through every phase, including the ones that drop
+  # its other notes.
+  case "$PHASE_WAS" in ""|idle) ;; *)
+    ROUNDS=$(read_key rounds); FOUND_BY=$(read_key found_by); ORIGIN=$(read_key origin); MISSED=$(read_key missed) ;;
+  esac
+fi
+# Leaving VERIFY back towards source is review having caught something.
+if [ "$PHASE_WAS" = verify ]; then
+  case "$CMD ${1:-}" in test*|create*|"advance test"|"advance create") ROUNDS=$(( ${ROUNDS:-0} + 1 )) ;; esac
+fi
 # The commit the slice started on, set by the first command that opens one.
 # Everything committed after it is still part of the slice under review.
 case "$PHASE_WAS" in ""|idle) BASE="" ;; esac
@@ -335,9 +401,10 @@ case "$CMD" in
     if [ "$CMD" = plan ] && [ $# -gt 0 ]; then
       [ "$1" = "--slug" ] || { echo "unknown flag: $1" >&2; usage >&2; exit 1; }
       valid_slug "${2:-}" || exit 1
+      [ "$2" = "$SLUG" ] || { ROUNDS=""; FOUND_BY=""; ORIGIN=""; MISSED=""; }
       SLUG="$2"
     fi
-    if [ "$CMD" = document ]; then leaving_verify || exit 1; fi
+    if [ "$CMD" = document ]; then leaving_verify || exit 1; PROBLEM=$(read_key problem); fi
     # idle is never refused: unfinished work has to be able to stop. But a
     # risky diff leaving unreviewed is said out loud and put on record.
     if [ "$CMD" = idle ]; then
@@ -350,6 +417,12 @@ case "$CMD" in
     fi
     mkdir -p "$(dirname "$GATE")"
     log_phase "$CMD"
+    if [ "$CMD" = idle ]; then
+      LANE=$(read_key lane)
+      case "$PHASE_WAS:$LANE" in document:*|verify:fix)
+        PROBLEM=$(read_key problem); RISK=$(read_key risk); record_outcome ;;
+      esac
+    fi
     # idle closes the slice, so it drops its name along with everything else.
     if [ "$CMD" = idle ]; then
       printf '{"phase":"idle"}\n' > "$GATE"
@@ -394,7 +467,7 @@ case "$CMD" in
           echo "  or, for a small fix:"
           [ -n "$SCOPE" ] || echo "    $GS scope \"<up to 3 exact files>\""
           [ "$(studio_approval_state fix "")" = current ] || echo "    then the user sends:  approve fix"
-          echo "    $GS fix --problem \"<what breaks>\""
+          echo "    $GS fix --problem \"<what breaks>\" --found-by <who> --from <slug|before|unknown>"
         fi ;;
       create)
         [ "$LANE" = fix ] || need evidence/tests-green.txt
@@ -427,7 +500,8 @@ case "$CMD" in
       case "$1" in
         --problem) shift; PROBLEM="${1:-}" ;;
         --scope)   shift; WANT="${1:-}" ;;
-        *) echo "unknown flag: $1 (the fix lane takes --problem and --scope only)" >&2; exit 1 ;;
+        --found-by|--from|--missed) bug_flag "$1" "${2:-}" || exit 1; shift ;;
+        *) echo "unknown flag: $1 (the fix lane takes --problem, --scope, --found-by, --from, --missed)" >&2; exit 1 ;;
       esac
       [ $# -gt 0 ] && shift
     done
@@ -444,6 +518,7 @@ case "$CMD" in
       echo "    $(studio_script_cmd gate.sh) scope \"${WANT:-<up to 3 exact files>}\"" >&2
       exit 1
     fi
+    bug_complete required || exit 1
     need_approval fix || exit 1
     RED="recorded: \`$RED_CMD\` exited $RED_RC ($RED_AT)"
     studio_validate_notes "$PROBLEM" "$RED" "" "" || exit 1
@@ -751,6 +826,7 @@ EOF
         --scope)   shift; SCOPE="${1:-}" ;;
         --reuse)   shift; REUSE="${1:-}" ;;
         --deps)    shift; DEPS="${1:-}" ;;
+        --found-by|--from|--missed) bug_flag "$1" "${2:-}" || exit 1; shift ;;
         -h|--help) usage; exit 0 ;;
         *) echo "unknown flag: $1" >&2; usage >&2; exit 1 ;;
       esac
@@ -787,6 +863,7 @@ EOF
       exit 1
     fi
 
+    bug_complete optional || exit 1
     need_approval plan || exit 1
     mkdir -p "$(dirname "$GATE")"
     write_gate "$CMD"
