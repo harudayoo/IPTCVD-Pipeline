@@ -77,7 +77,18 @@ done
 GATE=.claude/state/gate.json
 SAVED="$(cat "$GATE" 2>/dev/null || echo '{"phase":"idle"}')"
 restore() { printf '%s\n' "$SAVED" > "$GATE"; }
-trap restore EXIT
+# The probes below are refused by the real hooks, which log every refusal. The
+# report counts those rows, so take back the ones this run added and no others.
+GATE_LOG=.claude/state/gate-log.tsv
+LOG_ROWS=$(grep -c '' "$GATE_LOG" 2>/dev/null) || LOG_ROWS=0
+unlog() {
+  [ -f "$GATE_LOG" ] || return 0
+  awk -v n="$LOG_ROWS" 'NR <= n || !/(\/probe\.ts|__probe__\.x)/' "$GATE_LOG" > "$GATE_LOG.tmp" \
+    && cat "$GATE_LOG.tmp" > "$GATE_LOG"
+  rm -f "$GATE_LOG.tmp"
+  [ -s "$GATE_LOG" ] || rm -f "$GATE_LOG"
+}
+trap 'restore; unlog' EXIT
 
 head_ "1. Gate blocks source edits outside the create phase"
 printf '{"phase":"idle","feature":null,"slug":null,"approved":[]}\n' > "$GATE"

@@ -85,7 +85,9 @@ rc "nor by going straight to create" 1 $GS create "${N[@]}"
 rc "nor by advance" 1 $GS advance test
 has "and it says what to ask for" "approve plan" "$($GS test 2>&1)"
 has "next says whose move it is" "waiting for the user to send:  approve plan" "$($GS next)"
+has "and that the step after waits for it" "next: once the plan is approved:" "$($GS next)"
 say "approve plan" >/dev/null
+has "once it is approved, next stops asking" "next: bash .claude/scripts/gate.sh test" "$($GS next)"
 rc "approved, PLAN can be left" 0 $GS test
 rc "and source opened" 0 $GS create "${N[@]}"
 echo 'more' >> "$PLAN"
@@ -98,6 +100,7 @@ say "approve verify" >/dev/null
 rc "nor on a plan edited since its approval" 1 $GS advance document
 rc "nor by the bare document command" 1 $GS document
 say "approve plan" >/dev/null
+has "the same for the review" "next: with zero BLOCKERs:" "$($GS next)"
 rc "both approved, it can be" 0 $GS advance document
 $GS idle >/dev/null
 $GS create "${N[@]}" >/dev/null
